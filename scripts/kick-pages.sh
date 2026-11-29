@@ -23,13 +23,21 @@ MODE=${1:-}
 HASH=$(grep -oE 'dist/weebpaint-[0-9a-f]+\.mjs' index.html | head -1)
 [ -n "$HASH" ] || { echo "[kick-pages] index.html 里找不到 bundle 引用"; exit 2; }
 HOST="https://weebpaint.com"
+# 2026-11-28 起 weebpaint.com 指向腾讯云 EdgeOne（同一个 deploy.yml 上传；家族 ai-docs/20261128-edgeone-pages-hosting.md），
+#   GitHub Pages 留作回滚用的热备。两份都要是新版才算过：
+#   ① 用户实际访问的那份 = 照常 curl weebpaint.com（现在是 EdgeOne）；
+#   ② GitHub 热备 = 绕开 DNS 直接问 GitHub Pages 的服务器（--resolve）。DNS 不指向它之后它那张 weebpaint.com 证书续不上，
+#      所以这一路带 -k（只比对 HTTP 状态，不信任内容）。「坑二」（源站不切换）只会出在这一路，空 commit 修的也是它。
+#   edited by Claude Opus 5.5 2026-11-28
+GH_IP="185.199.108.153"
 
-probe() {  # $1=轮数 $2=间隔秒；源站服新 bundle 即返回 0
-  local i code
+probe() {  # $1=轮数 $2=间隔秒；两份都服新 bundle 即返回 0
+  local i code gh
   for ((i = 1; i <= $1; i++)); do
     code=$(curl -s -o /dev/null -w '%{http_code}' "$HOST/$HASH?probe=$RANDOM$i" || echo 000)
-    if [ "$code" = "200" ]; then echo "[kick-pages] ✓ 源站已服新 bundle（$HOST/$HASH，第 $i 次探测）"; return 0; fi
-    echo "[kick-pages] … 第 $i 次：HTTP $code（等 ${2}s）"; sleep "$2"
+    gh=$(curl -sk --resolve "weebpaint.com:443:$GH_IP" -o /dev/null -w '%{http_code}' "$HOST/$HASH?probe=$RANDOM$i" || echo 000)
+    if [ "$code" = "200" ] && [ "$gh" = "200" ]; then echo "[kick-pages] ✓ 已服新 bundle：weebpaint.com（EdgeOne）+ GitHub 热备（$HASH，第 $i 次探测）"; return 0; fi
+    echo "[kick-pages] … 第 $i 次：weebpaint.com HTTP $code / GitHub 热备 HTTP $gh（等 ${2}s）"; sleep "$2"
   done
   return 1
 }
