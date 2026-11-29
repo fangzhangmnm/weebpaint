@@ -62,6 +62,7 @@ Procreate 级绘画 PWA。UI 中文。iPad 是手感的最终裁判。
 > **itch 跟 prod 不跟 main**（user 2026-08-30 拍板）：main=dev 渠道，itch 与 prod 同步——push-itch.sh
 > 有「HEAD 必须 == prod」守卫，从领先的 main 单独跑会被拒（push-prod ritual 里快进后天然通过）。
 > **`--site-only`**（user 2026-08-30「纯网站 concern 的可以不推 itch」）：只更新站点，跳过 GH release 与 itch。
+> **2026-11-28 起 weebpaint.com / www 走腾讯云 EdgeOne Pages 海外加速区（不含大陆）**（user 拍板家族统一走海外版）：Porkbun 根域名 ALIAS → `weebpaint.com.pages.dnsoe5.com`、`www` CNAME → `www.weebpaint.com.pages.dnsoe4.com`；deploy.yml 拼好的同一份 site/ 再用 `edgeone makers deploy` 传进直接上传型项目 `weebpaint-site`（仓库密钥 `EDGEONE_API_TOKEN`），`edgeone.json` 给 `.mjs` / `.webmanifest` 补类型。GitHub Pages 照发、当回滚热备（github.io 地址 301 跳回 weebpaint.com）。kick-pages.sh 两路都查。做法与坑 = 家族根 `ai-docs/20261128-edgeone-pages-hosting.md`。edited by Claude Opus 5.5 2026-11-28
 > **push prod 后源站不切换 = 已知坑，别从零排查**（07-27 v0.6.17、08-31 v0.12.16 两次同症）：ritual 推完
 > prod 自动跑 `scripts/kick-pages.sh` 验证「源站真服新 bundle」，未切换自动空 commit 重推；手动排查也先跑它。
 > 症状/证据/记录在案的修法 = `ai-docs/20260530-lessons-pages-deploy-race.md`「坑二」。edited by Claude Opus 5 2026-08-31。
