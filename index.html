@@ -13,7 +13,7 @@
     <script src="./theme-guard.js"></script>
     <meta name="color-scheme" content="light dark" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <!-- 不写 apple-mobile-web-app-status-bar-style：iOS 26/27 上 black-translucent 让视口矮一截、状态栏底下加模糊带。见家族根 ai-docs/20261210-ios-standalone-top-blur-bottom-gap-survey.md -->
     <meta name="apple-mobile-web-app-title" content="WeebPaint" />
     <title>WeebPaint</title>
     <!-- SEO/分享卡片元数据（文案 SSoT=「20260821 WeebPaint宣发」的
@@ -73,7 +73,7 @@
     <link rel="icon" href="./icon-32.png" type="image/png" sizes="32x32" />
     <link rel="icon" href="./icon-192.png" type="image/png" sizes="192x192" />
     <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon-180.png" />
-    <link rel="stylesheet" href="./styles.css?v=4f544218758c" />
+    <link rel="stylesheet" href="./styles.css?v=ab83626be888" />
     <!-- @internal/gallery 0.8.5 的皮（vendor/internal-css/gallery.css，收货时 cp 包的 src/gallery.css，别手改）：排在 styles.css 之后，同名规则以包为准 -->
     <link rel="stylesheet" href="./vendor/internal-css/gallery.css" />
     <!-- @internal/workbench-elements 0.1.3 的皮（popup-menu / notice / 菜单面板；收货时 cp 包的 src/workbench-elements.css，别手改） -->
@@ -1555,6 +1555,6 @@
     <!-- v121：esbuild 打成单 bundle，文件名带 content-hash。
          hash 变 = URL 变 = 浏览器自动拿新版，不可能撞 stale cache。
          build.sh 会 sed 改下面这行的文件名。 -->
-    <script type="module" src="./dist/weebpaint-9b7942894273.mjs"></script>
+    <script type="module" src="./dist/weebpaint-c6c7d537dce2.mjs"></script>
   </body>
 </html>
