@@ -8,7 +8,7 @@
      v0.4.11：gate 抬到 busy 之上——「冲突必 surface」（ADR-0009）优先于防误点遮罩。store 收敛后
      push 在 busy 内 surface 冲突面（push.ts 包 busy），gate<busy 会把冲突选择盖死（真机 2026-07-22 0.2）。
      新 UI 选 band 用 var(--z-*)；浮窗（window band）内的动态顺序归 src/surfaces.ts 管。
-     例外（不在表内）：board-grid/board-cursor（1/2，垫底）、局部 stacking context 内的相对值
+     例外（不在表内）：board-grid/board-cursor（1/2，在 .board-stage 外框里面垫底）、局部 stacking context 内的相对值
      （menu-config-popup、gallery tile 内 ⋯popup 等）。 */
   --z-chrome: 10;    /* 顶栏 / 左栏 / HUD */
   --z-toolbar: 25;   /* lasso / crop / filterBrush 顶栏条（crop-overlay = -1） */
@@ -155,15 +155,26 @@ input[type="text"], input[type="search"], input:not([type]), textarea, [contente
   user-select: text;
 }
 
-.board {
+/* 画布外框：fixed 铺满全屏 + 不透明底色。iOS 26/27 主屏 app 在顶部正中往下 4px 做命中测试，
+   从命中的元素沿父元素往上找全宽的 fixed 元素，拿它的 background-color 填状态栏那一带，找到了就不加模糊带
+   （ScratchPad 的 .board-host 同一结构，iPad mini 真机验过）。底色用 --void = GL 清屏的空地色，状态栏和画布外的空地接成一片。
+   里面的画布 / 网格 / 光标一律 position:absolute（外框贴 0,0 铺满，坐标和视口相同），不许 fixed（fixed 子元素会截断往上找的那一步）。
+   底色只许放在外框上：.board 同时挂在 WebGL 画布 #boardGL（下）和收触控的 #board（上）上，上面那张一不透明就把画盖住（v0.14.90 黑屏）。
+   见家族根 ai-docs/20261210-ios-standalone-top-blur-bottom-gap-survey.md */
+.board-stage {
   position: fixed;
+  inset: 0;
+  background-color: var(--void);
+}
+body[data-mode="gallery"] .board-stage { display: none !important; }
+
+.board {
+  position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   display: block;
-  /* 不许加不透明底色：这个 class 同时挂在 WebGL 画布 #boardGL（下）和收触控的 #board（上）上，
-     上面那张一不透明就把画整个盖住（v0.14.90 黑屏，v0.14.91 撤回）。iOS 顶部模糊带另想办法，
-     见家族根 ai-docs/20261210-ios-standalone-top-blur-bottom-gap-survey.md */
+  /* 透明，不许加底色（见上面 .board-stage） */
   touch-action: none;
   cursor: crosshair;
   /* 长按 canvas 时 iOS 会弹文本定位放大镜 / context menu。两条全压住。 */
@@ -175,7 +186,7 @@ input[type="text"], input[type="search"], input:not([type]), textarea, [contente
 /* v163：像素栅格 = 独立 canvas（仅视口变时重画，device-px 对齐 → 清晰均匀）+ 光标 div。
    主画布之上、UI(≥10) 之下。backing store 由 board.js 按需分配（隐藏时释放）。 */
 .board-grid {
-  position: fixed;
+  position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
@@ -185,7 +196,7 @@ input[type="text"], input[type="search"], input:not([type]), textarea, [contente
 }
 body[data-mode="gallery"] .board-grid { display: none !important; }
 .board-cursor {
-  position: fixed;
+  position: absolute;
   left: 0; top: 0;
   box-sizing: border-box;
   border-radius: 50%;
