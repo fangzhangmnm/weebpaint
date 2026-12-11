@@ -34,14 +34,14 @@ import { galleryAttachment } from "./gallery-attachment-host.ts";
 import { sessionNameConflict } from "./session-name.ts";
 import { supportsFileSystemAccess, pickLocalOraFile } from "./local-file-session.ts";
 import { intakeOraDoc } from "./import-image.ts";
-import { openAdoptedPopup, closePopupMenuOf } from "@internal/workbench-elements";   // 2026-09-02 C1
+import { openMenuPage, closePopupMenuOf } from "@internal/workbench-elements";   // 2026-09-02 C1；2026-12-11 子菜单 = 零件库 0.6.0 原地翻页
 import { allows } from "./ui/interaction-lock.ts";   // 2026-09-02 C8
 import { reportError } from "./error-badge.ts";
 import { flushAppState } from "./app-state.ts";   // #60-C
 import { flushPreferences } from "./app-prefs.ts";   // #60-C
 import { decodeOraToPainting } from "./backend/ora.ts";
 import { t } from "./i18n/index.ts";
-import { openConnectMenuFromEditor } from "./gallery/gallery-manage-ui.ts";   // P3 无库单入口（0830：同一个连接菜单）
+import { openConnectPage } from "./gallery/gallery-manage-ui.ts";   // P3 无库单入口（0830：同一个连接菜单；12-11 改成三条杠里的子菜单）
 import { runFactoryReset } from "./factory-reset.ts";   // P7 还原出厂（0828 收货 store 0.7.0 深清口子）
 import { clearOwnShell } from "./shell-reset.ts";   // 强制更新：只注销自己的 SW + 只删 weebpaint- 前缀缓存
 import type { ViewLeaf } from "./backend/workpiece/painting-view.ts";
@@ -211,24 +211,30 @@ export function initTopbarMenu(ctx: AppContext) {
   els.menuGallery?.addEventListener("click", () => { if (!hasGallery()) return; setMenuOpen(false); void session.exit(); });
   // P3 无库模式单入口（VS Code Open Folder 姿态；显隐由 settings-menu gating 反相管）
   // 0830 user：「editor 里连接到库也用同一个菜单」——关文件菜单，云 popup（连接选项形态）锚到汉堡钮。
-  document.getElementById("menuConnectGallery")?.addEventListener("click", () => {
-    setMenuOpen(false);
-    const anchor = document.getElementById("menuButton");
-    if (anchor) openConnectMenuFromEditor(anchor);
+  // P3 无库模式单入口（VS Code Open Folder 姿态；显隐由 settings-menu gating 反相管）。
+  // 2026-12-11 子菜单（user：「其实关键这个应该是connect gallery的子菜单吧，就是选择connect哪个的」「我们确实是手机和ipad」）：
+  //   不再关菜单另弹云 popup（那一版锚歪到屏幕边、底下一行「云端：未登录」像报错），改成三条杠菜单原地翻到「‹ 选择要连接的来源」（零件库 0.6.0 openMenuPage）。
+  document.getElementById("menuConnectGallery")?.addEventListener("click", (e: Event) => {
+    e.stopPropagation();
+    openConnectPage(els.menuPanel);
   });
-  // v0.9.25 编辑器内新建（user 2026-08-20）：复用图库加号的三选 popup（新建/从图片/从剪切板），
-  //   三个条目的 handler 全在 gallery-shell（init 时已接好，与图库开合无关）——这里只开 popup，
-  //   零逻辑重复。「新建文件夹」是图库视图操作，编辑器语境隐藏（图库加号打开时恢复）。
-  //   无地模式不禁用：三入口都汇到 session.newDoc 的 leaveLocalDoc 门（脏 → 保存/丢弃/取消）。
+  // v0.9.25 编辑器内新建（user 2026-08-20）：复用图库加号那几项（新建 / 从图片 / 从剪切板 / 打开本地文件），handler 全在 gallery-shell / topbar-menu，
+  //   这里不另写逻辑：子菜单的每一项 = 点一下图库加号里同 id 的那颗按钮。「新建文件夹」是图库视图操作，编辑器里不列。
+  //   2026-12-11 子菜单：以前关菜单另弹加号 popup，现在三条杠原地翻到「‹ 新建 / 打开」（零件库 0.6.0 openMenuPage）。
+  //   无地模式不禁用：入口都汇到 session.newDoc 的 leaveLocalDoc 门（脏 → 保存/丢弃/取消）。
   document.getElementById("menuNewArtwork")?.addEventListener("click", (e: Event) => {
     e.stopPropagation();
-    setMenuOpen(false);
-    els.addNewFolder.hidden = true;
-    // 2026-09-02 C1：popup 收养（锚到汉堡钮左对齐；外点关/Escape 归 module）
-    // align:"left"（2026-08-21 v0.10.20）：汉堡钮在工具栏左段，默认右对齐会让 popup 从按钮**向左悬出**
-    //   （headless 截图实锤 popup 落 248..448 而按钮在 416..448），与菜单板（按钮正下）脱节。
-    //   左对齐 = 与 menuPanel 同一落点，读作「菜单的下一级」。
-    openAdoptedPopup(els.galleryAddPopup, { anchor: els.menuBtn, align: "left" });
+    const sources = (): HTMLButtonElement[] => [...els.galleryAddPopup.querySelectorAll<HTMLButtonElement>("button.menu-item")]
+      .filter((b) => b !== els.addNewFolder && !b.hidden && b.id);
+    openMenuPage(els.menuPanel, {
+      title: t("menu.newArtwork").replace(/…$/, ""),
+      items: () => sources().map((b) => ({
+        id: b.id,
+        label: b.querySelector(".menu-item-label")?.textContent ?? b.id,
+        icon: b.querySelector("use")?.getAttribute("href")?.replace(/^#/, ""),
+      })),
+      onPick: (id) => { document.getElementById(id)?.click(); },
+    });
   });
   // 菜单「登录 OneDrive」行（v0.6.22 menuSignIn）已删（2026-08-21 拍板）：编辑器内登录入口
   //   统一走 smart save 的「现在登录同步？」sheet（见 smartSaveAndPush）；图库云账号 popup 的
