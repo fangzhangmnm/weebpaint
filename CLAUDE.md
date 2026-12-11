@@ -52,7 +52,7 @@ Procreate 级绘画 PWA。UI 中文。iPad 是手感的最终裁判。
 > 说出版本号（或明确批准）才准动手；把提议藏在 plan / 一大段文字里不算 consent。
 > （背景：形状笔上线时 AI 自判 0.5→0.6——决定本身合理，但未获显式批准。）
 > as-of v326 / 2026-06-26。`main` 分支 = dev 渠道：push 后 GH Actions 把 main 的 `dist/` + 源原样部署到 `/dev/` 路径。`prod` 是**另一条分支**，push prod 前必问 human（家族总规则 #5）。
-> **正式版现状 = v0.14.90（2026-12-10 推，user 12-10「weebpaint push prod」；GH release 正文带 v0.12.28 起的总回顾（user「带着」）+ itch `html` / `standalone` 两条都是 v0.14.90；之前 v0.14.67）**。prod 上 11-28 单独落过一个 EdgeOne 部署提交（6746e00，内容已含在 main），12-10 用 `merge -s ours` 记进 main 才能快进。edited by Claude Opus 5.5 2026-12-10
+> **正式版现状 = v0.14.90（2026-12-10 推，user 12-10「weebpaint push prod」；GH release 正文带 v0.12.28 起的总回顾（user「带着」）+ itch `html` / `standalone` 两条都是 v0.14.90；之前 v0.14.67）**。prod 上 11-28 单独落过一个 EdgeOne 部署提交（6746e00，内容已含在 main），12-10 用 `merge -s ours` 记进 main 才能快进。edited by Claude Opus 5.5 2026-12-10 · **v0.14.90 画布是黑的**（只剩网格，见下面 12-11 那条）；修好的是开发版 v0.14.92，正式版还没推。edited by Claude Opus 5.5 2026-12-11
 > **push prod = `bash scripts/push-prod.sh`**（2026-08-28 user 拍板成文）：全量测试 → standalone 重打+smoke →
 > 出两份**带版本号**交付物（`dist/weebpaint-standalone-<vX.Y.Z>.html` / `dist/weebpaint-itch-<vX.Y.Z>.zip`，
 > gitignored）→ main 快进 prod → **itch 自动上传**（user 2026-08-29 拍板进 ritual；`scripts/push-itch.sh`
@@ -77,6 +77,7 @@ Procreate 级绘画 PWA。UI 中文。iPad 是手感的最终裁判。
 
 跑测试：`npm test`（node test runner；全量 ~30s，每条自带耗时）。`bump.sh` 的 sed 目标是 `src/version.ts`（v315 起 .js→.ts，别再回 .js）。
 
+- **2026-12-11 iOS 顶部模糊带：画布外框带底色（v0.14.90–92，Claude Opus 5.5；家族根 `ai-docs/20261210-ios-standalone-top-blur-bottom-gap-survey.md`）**：v0.14.90 删了 `apple-mobile-web-app-status-bar-style` 的 meta（要删掉主屏图标重新添加才生效），又把不透明底色直接加在 `.board` 上，结果整张画是黑的（user 12-11「为什么我现在dev上面的weebpaint是黑屏的」）：`.board` 同时挂在 WebGL 画布 `#boardGL`（下）和收触控的 `#board`（上）上，上面那张一不透明就把画盖住；v0.14.91 撤回。v0.14.92 = 加一层外框 `#boardStage.board-stage`（fixed、铺满全屏、`background-color: var(--void)`，图库模式隐藏），`#board` / `#boardGL`（board.ts 插在 `#board` 前面，自动进外框）/ 网格 / 光标都在里面，改成 absolute 并保持透明。iOS 从顶部正中 4px 处命中的元素沿父元素往上，找到第一个全宽的 fixed 元素取底色，所以**底色只许放在外框上，外框里面的元素不许用 fixed**（会截断往上找的那一步）。user 12-11「0.14.92好了」。
 - **2026-11-10 收 store 2.3.2（v0.14.68，Claude Fable 5.2；家族周账 F-238 / F-245，user「如果可以的话你做」+ 三维统筹回「现在可以」）**：2.3.2 = 「宣布和网盘一致」之前对号——自动保存撞上自动上传时，后存的那份没上网盘却被记成传完，之后别的设备一改就被无备份地快进吃掉；修 = 保存发出即排队 + 盘上账本（库仓 `ai-docs/20261110-2.3.2-disk-ledger.md`，§8 是审稿补的四处）。对外接口没变、本 app 源码没改（只换包 + 版本号）；`npm test` 1735 条绿。宿主能感觉到的一处：`file.save()` 现在整个排在同名的队里，前面有上传在路上时要等它（以前只有写盘那一下等）。
 - **2026-10-26 收 store 2.2.1 / gallery 0.8.8（v0.14.48，Claude Fable 5.1；家族周账 F-98「救火」，user「收，救火」）**：2.2.1 = 刷新前改过 + 登录前恢复 → 谱系丢 → 盲推 409 当撞名 = 假「云端有新版本」面的根，推前先问云端（默认开）；面的 cloudState 按真相；`dirty.pushAll` 多返 `failures`。0.8.8 = 要处理的卡片一粒可见「处理…」钮 + 顶部「有 N 份没同步好 → 看列表」筛选、「处理…」不包在宿主 busy 里。本版只收包 + 换 gallery.css，app 代码零改动；登录后「问一次 → pushAll」的框按 F-88 改列表口径另记。复盘 = 家族根 `ai-docs/20261026-cloud-conflict-ux-postmortem.md`。
 
