@@ -1122,6 +1122,7 @@ export const S = {
   "gm.connectEntry": { zh: "连接图库…", en: "Connect gallery…", ja: "ギャラリーを接続…", tok: "o wan e poki sitelen…" },
   "gm.disconnectEntry": { zh: "断开连接", en: "Disconnect", ja: "接続を解除", tok: "o weka e wan" },
   "gm.switchEntry": { zh: "切换图库…", en: "Switch gallery…", ja: "ギャラリーを切り替え…", tok: "o ante e poki sitelen…" },
+  "gm.chooseSource": { zh: "选择要连接的来源", en: "Choose a source to connect", ja: "接続先を選んでください", tok: "o wan e poki seme?" },
   "gm.connectOneDrive": { zh: "连接 OneDrive…", en: "Connect OneDrive…", ja: "OneDrive を接続…", tok: "o wan e OneDrive…" },
   "gm.connectFolder": { zh: "连接本地文件夹…", en: "Connect local folder…", ja: "ローカルフォルダーを接続…", tok: "o wan e poki lipu lon ilo ni…" },
   "gm.connectTitle": { zh: "连接图库", en: "Connect a gallery", ja: "ギャラリーを接続", tok: "o wan e poki sitelen" },

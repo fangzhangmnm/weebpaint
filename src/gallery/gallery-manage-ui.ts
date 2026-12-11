@@ -190,7 +190,7 @@ async function switchFlowBody(entry: GalleryEntry): Promise<void> {
  *  编辑器里没有断开（断开只在图库页，user 0830）——本入口本就只在无库时可见（settings-menu 反相 gating）。 */
 export function openConnectMenuFromEditor(anchor: HTMLElement): void {
   renderGalleryManage();
-  openAdoptedPopup(els.cloudAccountPopup, { anchor });   // 2026-09-02 C1：收养（外点关/Escape/栈归 module）
+  openAdoptedPopup(els.cloudAccountPopup, { anchor, align: "left" });   // 左对齐 = 和三条杠菜单同一落点，读作菜单的下一级（同「新建作品…」；默认右对齐会向左悬出到屏幕边，user 12-11）   // 2026-09-02 C1：收养（外点关/Escape/栈归 module）
 }
 
 /** redirect 回程续办（app.ts wp:auth-changed 接线；2026-08-28 iPad「点两次」修）：
@@ -235,6 +235,11 @@ function renderConnectContent(box: HTMLElement): void {
   //   「SSO 静默连错账号」与 pinned 账号重连连错人两个坑；label 不用「换一个账号」相对措辞（唯一动词）。
   // 网盘入口（家族规则书 §1 第 6 条，2026-11-03 工单 B，Claude Opus 5.5）：开关开着 + 配了 client id → 真入口；
   //   开关关着（itch / 备用版）→ 画灰 + 副标题「去官网 weebpaint.com」，点了说清楚为什么（不露着却点不动）。
+  // 标题行（2026-12-11 user：「其实关键这个应该是connect gallery的子菜单吧，就是选择connect哪个的」）：说明这一层是选来源，不是状态报告。
+  const head = document.createElement("div");
+  head.className = "menu-section-label";
+  head.textContent = t("gm.chooseSource");
+  box.appendChild(head);
   if (cloudEnabled && isAuthConfigured()) box.appendChild(_menuItem(t("gm.connectOneDrive"), "cloud", () => { void onOneDrivePick(); }));
   else if (!currentPolicy().cloud) box.appendChild(_unavailableCloudItem());
   if (canPickFolderGallery()) box.appendChild(_menuItem(t("gm.connectFolder"), "folder-open", () => { void onFolderPick(); }));
@@ -400,6 +405,8 @@ export function renderGalleryManage(): void {
     els.galleryDetachBtn.classList.add("hidden");
     renderConnectContent(box);   // 无库：连接选项直接就是菜单项（editor 入口同一份）
   }
+  // 没挂图库时不显示「云端：未登录」：没挂图库本来就没登录，这行放在选来源的菜单底下读起来像报错（user 12-11 截图）。
+  els.cloudAccountInfo?.classList.toggle("hidden", att.kind !== "attached");
   renderOfflineBanner();
 }
 
