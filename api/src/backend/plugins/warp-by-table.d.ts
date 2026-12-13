@@ -19,9 +19,22 @@ export interface WarpTable {
     /** 读的分区。没给 = 画布里面的 texel 都可读。 */
     readonly regions?: WarpRegions;
 }
+/** 图层配对表的一行：源那一份画的叶 id → 目的这一份画的叶 id。 */
+export interface WarpLayerPair {
+    readonly from: number;
+    readonly to: number;
+}
+/** 源是另一份画（也可以就是目的这一份）。 */
+export interface WarpSource {
+    /** 读的那一份画（树模式）。只读。 */
+    readonly painting: PaintingWorkpiece;
+    /** 哪一层读哪一层。只写这里列的目的图层。 */
+    readonly layers: readonly WarpLayerPair[];
+}
 export interface WarpResult {
     /** 像素真的变了的图层有几个（一个都没变 = 这一步什么也没记）。 */
     readonly changedLayers: number;
 }
-/** 照表搬 texel。调之前先开令牌；树模式的画才行（内建图层树）。表、filter 的样子不对 = 抛，这时一个字节都还没写。 */
-export declare function warpByTable(wp: PaintingWorkpiece, table: WarpTable, filter: WarpFilter): WarpResult;
+/** 照表搬 texel。调之前先开令牌；树模式的画才行（内建图层树）。表、filter、配对表的样子不对 = 抛，这时一个字节都还没写。
+ *  source 没给 = 每个图层读自己；给了 = 读 source.painting，照 source.layers 配对（见文件头）。 */
+export declare function warpByTable(wp: PaintingWorkpiece, table: WarpTable, filter: WarpFilter, source?: WarpSource): WarpResult;
