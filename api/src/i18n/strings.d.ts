@@ -5940,6 +5940,12 @@ export declare const S: {
         readonly ja: "ギャラリーを切り替え…";
         readonly tok: "o ante e poki sitelen…";
     };
+    readonly "gm.chooseSource": {
+        readonly zh: "选择要连接的来源";
+        readonly en: "Choose a source to connect";
+        readonly ja: "接続先を選んでください";
+        readonly tok: "o wan e poki seme?";
+    };
     readonly "gm.connectOneDrive": {
         readonly zh: "连接 OneDrive…";
         readonly en: "Connect OneDrive…";

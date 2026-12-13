@@ -50,3 +50,13 @@
 
 - 在本仓改，照常测；名单 / 白名单跟着守卫改。
 - CatsUp 要收新内核时，在那边按本仓的新提交号重新拉（`scripts/pull-paint-kernel.sh <提交>`），它的哈希清单跟着换。
+
+## 六、插件（2026-12-12 加，Claude Fable 5.2；as-of v0.14.95）
+
+家族根 `CLAUDE.md`「画画内核是画画和三维共用的」：画画自己暂时不用的内核功能照插件的标准写。
+
+- 名单 = `test/kernel-tests.json` 的 `plugins`（文件或者文件夹，都在内核范围里，所以三维照常拷走）。
+- 守卫（`test/kernel-boundary.test.mjs`「kernel plugins」）：`src/` 下面除了插件自己的文件，谁都不许 import 名单里的模块；名单里的每一项存在、在内核里。测试不在 `src/` 下面，照常 import。
+- 插件只经内核已有的公开接口干活，不改已有的文件。
+- 画画自己开始用某一个了 = 从名单里拿掉。选择性编译、热插拔没做（总账 #106）。
+- 现在一个：`src/backend/plugins/warp-by-table.ts`（照表搬 texel，总账 #105；测试 `test/warp-by-table.test.mjs`）。

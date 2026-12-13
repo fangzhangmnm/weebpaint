@@ -1,10 +1,11 @@
 // kernel-boundary.test.mjs —— 画画内核的边界 + 「内核自己的测试」名单不过时（created 2026-11-10 by Claude Opus 5.5；CatsUp 贴图主线 0-1）。
 // CatsUp 把内核（src/backend、src/common、src/shell/browser-gl2-port.ts、src/shell/gl-board.ts，先不含 timelapse）原样拷过去用（scripts/pull-paint-kernel.sh 按 test/kernel-tests.json 拉）。
-// 守三件事：
+// 守四件事：
 //   ① 内核文件只 import 内核自己（不含 excludeDirs）和名单里的 vendor 文件；不许裸包名（node: 除外）。
 //   ② src/backend、src/common 不许用界面的全局（document. / window. / HTMLElement / localStorage / indexedDB / navigator.），
 //      也不许新添浏览器专用的 createImageBitmap / OffscreenCanvas / new ImageData；现有的几处列成白名单，只许变短（多了红、少了也红 = 把白名单改短）。
 //   ③ 名单：列着的测试只碰内核 + vendor 名单 + helpers 名单、不读仓里的文件；反过来，符合这个判据的测试都得列上（加了新的内核测试就进名单）。
+//   ④ 插件：名单 "plugins" 里的内核模块，src/ 下面别的文件不许 import（见下面那一段）。
 // 注释不算（先剥掉再查）。说明 = ai-docs/20261110-kernel-own-tests.md。
 import { describe, it, assert } from "./runner.mjs";
 import fs from "node:fs";
@@ -66,6 +67,27 @@ describe("kernel boundary (CatsUp copies this kernel)", () => {
       else if (have < allow) diff.push(`${f}: ${k} ×${have} (whitelist says ×${allow}) — shrink BROWSER_ONLY_ALLOWED`);
     }
     assert(diff.length === 0, diff.join("\n  "));
+  });
+});
+
+// 插件（test/kernel-tests.json "plugins"；added 2026-12-12 by Claude Fable 5.2，家族根 CLAUDE.md「画画内核是画画和三维共用的」第 3 条）：
+//   画画自己还没用的内核功能 = 自己一个模块（一个文件或者一个文件夹），src/ 下面别的文件都不 import 它（插件自己的文件之间可以）。
+//   画画自己开始用某一个了 = 把它从名单里拿掉。测试不在 src/ 下面，不受这一条管。
+describe("kernel plugins (modules WeebPaint itself does not use yet)", () => {
+  const plugins = list.plugins ?? [];
+  const pluginOf = (f) => plugins.find((p) => f === p || f.startsWith(p + "/")) ?? null;
+  it("every plugin is inside the kernel and exists", () => {
+    const bad = plugins.filter((p) => !fs.existsSync(path.join(ROOT, p)) || !kernelFiles.some((f) => pluginOf(f) === p));
+    assert(bad.length === 0, `plugins listed but missing or outside the kernel: ${bad.join(", ")}`);
+  });
+  it("no file under src/ imports a plugin (except the plugin's own files)", () => {
+    const bad = [];
+    for (const f of walk("src").filter((x) => CODE.test(x))) for (const sp of importsOf(f)) {
+      if (!sp.startsWith(".")) continue;
+      const p = pluginOf(resolveRel(f, sp));
+      if (p && pluginOf(f) !== p) bad.push(`${f} -> ${resolveRel(f, sp)}`);
+    }
+    assert(bad.length === 0, `a kernel plugin is imported from outside itself (if WeebPaint now uses it, remove it from "plugins" in test/kernel-tests.json):\n  ${bad.join("\n  ")}`);
   });
 });
 

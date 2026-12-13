@@ -49,3 +49,21 @@ user：「可以选择性编译。就是可以热插拔。所以也许是插件�
 - 本仓：测试过；照发版 ritual 升补丁号、推开发版（内核是随 app 发的源码）。
 - 告诉 user 提交号。三维那边跑 `bash scripts/pull-paint-kernel.sh <提交>` 收进去，在三维的绘制工单里记下动词的名字和参数（第 16 刀要用）。
 - 在这张便条末尾签「已阅」和做出来的样子在哪。
+
+---
+
+**已阅，做了**（2026-12-12，Claude Fable 5.2；WeebPaint v0.14.95，worktree `kernel-warp-by-table` 合回 main）
+
+做出来的样子：
+
+- 动词 = `warpByTable(wp, table, filter)`，在 `src/backend/plugins/warp-by-table.ts`（文件头是全文的规矩）。`wp` = 树模式的 `PaintingWorkpiece`；调之前先开令牌（`wp.begin()`），一个令牌 = 一步撤销；交回 `{ changedLayers }`（像素真变了的图层数；0 = 这一步什么也没记）。
+- `table` = `{ dst, src, regions? }`：
+  - `dst`（`Int32Array | Uint32Array`）：每一行的目的 texel，画布上的序号 `y × 画布宽 + x`。重复、在画布外 = 抛。
+  - `src`（`Float32Array | Float64Array`，每行两个数）：源坐标 `(x, y)`，连续坐标，texel `(i, j)` 的中心 = `(i + 0.5, j + 0.5)`。x 或 y 是 `NaN` = 清成空白。
+  - `regions`（可选）= `{ ofTexel, ofRow }`：画布上每个 texel 一个区号、每一行一个区号，一行只读区号和它一样的 texel。没给 = 画布里面的都可读。画布外面的一律不可读。
+- `filter` = `"nearest"` / `"linear"`，必须给，别的值 = 抛。
+- 便条第二节「这一刀里定」的那一条定成：可读不可读是**每一行各自的**（一张全局的「可以读」的蒙版不够：挨着的两块都在搬的时候，每一块只该读自己那一块），所以交的是分区（区号）。不可读的 texel 不参加混合，权重在可读的里面重新归一；只剩一个参加 = 逐字节抄它；一个都没有 = 空白。`nearest` 落到的 texel 不可读时，抄围着源坐标的 2×2 里中心最近的可读的。区怎么分（照 face 还是照 chart）是三维那边翻译时定的，内核只比号。
+- 源坐标正好在一个可读 texel 的中心 = 逐字节抄（两种取样方式）。
+- 「每个图层连蒙版」：内核现在没有单独的图层蒙版（剪贴蒙版图层本身就是树上的一叶），做的是树上的每一叶。选区、浮层、锁透明度不看。
+- 已有的内核文件一行没改；内核文件的名单多一个文件（上面那个）；`test/kernel-tests.json` 多一个字段 `plugins`、`tests` 多一条 `test/warp-by-table.test.mjs`（11 条）。守卫 = `test/kernel-boundary.test.mjs`「kernel plugins」两条（试过：在 `brush.ts` 里 import 它 = 红）。
+- 三维那边：`bash scripts/pull-paint-kernel.sh <合回 main 的提交>`；包装里 `import { warpByTable } from "../paint/kernel/src/backend/plugins/warp-by-table.ts"`（三维不在画画仓的守卫范围里）。
