@@ -65,3 +65,39 @@
 
 - user：「以及可能我们需要写golden svg了。看一下catsup。」
 - 状态：没开始。第一张 = 文件契约；等第 2 节的 major 批了再画。
+
+---
+
+# 第三轮（12-14，同一个会话）
+
+## 8. ora major 3 → 4：批了
+
+- user：「可以，付，但是区别在于我们major是可以升级上去的。三维是因为没宣发而且之前很乱，所以可以不要。」
+- 「新版本读所有老画：照原样读，不转换、不弹框。」→ user：「对，我们需要这个」
+- 「正式版 v0.14.94 及以前，打开新版本存过的画：拒开，提示要更新，什么都不写。网站上的会自己更新；itch 和备用版的下载件要重新下。」→ user：「可以」
+- 「推到开发版就算出过门」→ user：「对的，我们已经宣发，还毕业了」
+- `stack.xml` 欠的那几样（第 2 节末尾）→ user：「对，这个也一起进工单。需要支持」
+- 状态：定了。4 = 「`stack.xml` 会带着」的那一代；老 major（0–3）一直读得上来。
+
+## 9. 私有的 workpiece 东西放哪
+
+- user：「workpiece 的东西不进 .weebpaint/；把 .weebpaint/ 整个删掉，画不变。 -> 那么我们私有的workpiece东西怎么办？」
+- AI 第三轮答（没拍）：写在 `stack.xml` 里它所属的那样东西上（整幅画的 → `<image>`，某个图层的 → 那个 `<layer>` / `<stack>`），用 `weebpaint:` 前缀；要单独成文件的放 `data/`，由 `stack.xml` 指过去。分界线 = 是不是画，不是「是不是 OpenRaster 规范里的」。理由：不认识它的程序复制、移动、删除一个图层时，挂在图层上的东西跟着图层走；另放一处就要按 id 对账。
+
+## 10. `.weebpaint/` 里的路径、扩展名
+
+- user：「三家的路径 什么意思，解释一下」→ AI 解释：desk 的 `editor-state.json`、录像的 `timelapse.mp4` + `timelapse.json`、参考窗的 `references/`；问的是要不要趁 major 改成一家一个文件夹。没拍。
+- user：「Krita 之类打开带 SVG 图层的文件会怎样，不由 WeebPaint 定。 可以幻想一下，不强求其实说起来反而是我们格式已经蛮私有了……要不要改扩展名？或者还是用ora，不吓人？」
+- AI 建议（没拍）：留 `.ora`。只有像素图层的画在别的程序里照常打开；`mergedimage.png` 永远是整张合成图；改扩展名 = 每幅画的路径变（家族里文件的身份是路径）。
+
+## 11. 表情和动画的形状
+
+- user：「像素动画和 flipbook建议留在画的文件里，不另开文件类型同意，而且我也是希望每一个图层有自己的时间轴。到时候catsup可以做表情动画，这个在indie game精度的角色里面是承重的。我们不能面瘫。以及我们自己画galgame角色也可以做换表情了。但是这样和图层组显示隐藏的区别是什么，哪个更方便管理？先想好定好形状，这样数据契约不会后悔」
+- 状态：留在画的文件里 = 定了；每个图层有自己的时间轴 = user 的要求。
+- AI 第三轮改了上一轮的建议（上一轮 = 照 Aseprite 的图层 × 帧；没拍过）。新建议（没拍）：
+  - 基本件 = 一个图层组标成「一次只显示一个子节点」（X3D 的 Switch 节点；Clip Studio Paint 的 animation folder 和 cel；Spine 的 slot 和 attachment；Unity Sprite Library 的 category 和 label；Ren'Py layeredimage 的 group 和 attribute）。显示哪一个 = 子节点自己的 `visibility`，文件里不另存一份。子节点可以是图层也可以是组。
+  - 时间 = clip：有名字，里面每个 Switch 组一条 track，track 上一串 key（显示哪个子节点、多长）。一个表情 = 每条 track 只有一个 key 的 clip。
+  - 和「图层组显示隐藏」的关系：数据上就是它，多了一个标记（保证只显示一个）和 clip（可以被名字、时间、游戏驱动）。标记拿掉就退回普通的组。
+  - 装得下 Aseprite：一个 Aseprite 图层 → 一个 Switch 组，不重复的 cel → 子节点，tag → clip。反过来装不下（Aseprite 全局一条帧轴，眼睛和嘴不能各走各的；一个 cel 只能是一张图）。
+  - 前置：节点的身份（clip 要指着组和子节点）。现在是整数、重开会重用；建议 4 那一代给每个节点加 GUID。内核是三维共用的。
+- 核过的（12-14）：Clip Studio 的 animation folder 里图层和图层文件夹都可以当 cel、由时间轴指定显示哪个；Unity Sprite Resolver 的 category / label 可以在 Animation 窗口里打关键帧（切线要设成 Constant）；Spine 一个 slot 一次显示一个 attachment 或者不显示、可以打 key；Ren'Py 的 group 让里面的 attribute 互斥、default 是没选时用的那个。PSDTool 的 `*` 单选约定没核到（凭记忆）。
