@@ -101,3 +101,28 @@
   - 装得下 Aseprite：一个 Aseprite 图层 → 一个 Switch 组，不重复的 cel → 子节点，tag → clip。反过来装不下（Aseprite 全局一条帧轴，眼睛和嘴不能各走各的；一个 cel 只能是一张图）。
   - 前置：节点的身份（clip 要指着组和子节点）。现在是整数、重开会重用；建议 4 那一代给每个节点加 GUID。内核是三维共用的。
 - 核过的（12-14）：Clip Studio 的 animation folder 里图层和图层文件夹都可以当 cel、由时间轴指定显示哪个；Unity Sprite Resolver 的 category / label 可以在 Animation 窗口里打关键帧（切线要设成 Constant）；Spine 一个 slot 一次显示一个 attachment 或者不显示、可以打 key；Ren'Py 的 group 让里面的 attribute 互斥、default 是没选时用的那个。PSDTool 的 `*` 单选约定没核到（凭记忆）。
+
+---
+
+# 第四轮（12-14，同一个会话）
+
+## 12. 定了的三样
+
+- 私有的 workpiece 写在 `stack.xml` 里、带 `weebpaint:` 前缀、挂在它所属的东西上；单独成文件的放 `data/`；`.weebpaint/` 只放不是画的东西 → user：「可以」
+- `.weebpaint/` 改成一家一个文件夹（`workbench/`、`timelapse/`、`references/`）→ user：「可以」
+- 扩展名留 `.ora` → user：「好」
+
+## 13. 表情和动画：画是仓库，时间归 controller
+
+- user：「表情和动画的形状 我还是比较喜欢一个组或者一个图层一个时间轴。不过是不是不用急着拍这个，不过也不一定，因为它还是决定了我们的形状。其实比起switch节点我还是喜欢aseprite那种的。但是switch也许也能接。关键是我不想一帧一个图层。然后还有就是我们当然要接spine + live2d，特别是有了动画之后，不能有两个不同逻辑的时间轴。我们要深模块窄接口单一职责无知。中心化唯一真相。所以也许一起设计一下？」
+- user：「以及我还有一个想法是画这边是放像素和flipbook的仓库。时间怎么演是controller的事情，以及ui怎么排也是，这样就把两个问题给分开了。以及flipbook的话每一个帧也是用最小的bbox存像素，和我们的规矩一样」
+- 状态：
+  - Switch 组（第 11 节的建议）= 撤回。user 不要一帧一个图层。
+  - 「画是像素和 flipbook 的仓库；时间归 controller；界面另算」= user 提的方向。
+  - 时间轴只能有一套逻辑 = user 的要求。
+- AI 第四轮照这个推出来的（没拍）：
+  - 三层，下面的不知道上面的：① 画（像素、图层、flipbook、现在显示哪一帧；没有时长）② rig（bone、mesh、deformer、parameter：把参数的值变成画里节点的状态；没有时间；Spine 式和 Live2D 式的区别全在这一层）③ clip（随时间变的 curve，驱动 ① 的属性或 ② 的参数；只有一套）。界面在三层之外。
+  - ③ 的形状有成熟的：glTF 的 animation（sampler + channel，插值 STEP / LINEAR / CUBICSPLINE）；Spine 的 animation、Unity 的 AnimationClip、Live2D 的 motion3.json 同形（凭记忆）。flipbook 换帧 = STEP 的 curve。三维做骨骼动画也要 ③，所以 ③ 不放进画画内核、也不只属于三维。
+  - ① 里 flipbook 的草案：一串帧属于一个节点（一个图层或一个组）；组拥有时，组里跟着它的图层每帧一个 cel（Aseprite 的图层 × 帧，范围是这个组）；cel 不是图层；每个 cel 自己的最小 bbox；可以空、可以几帧共用；帧有 GUID 和可以不写的名字，只有先后、没有时长；「现在显示哪一帧」每串帧一个值，存在文件里、归看法；`<layer>` 的 `src` 指着现在这一帧。
+  - 4 那一代不含 flipbook。现在要钉的只有：三层的分界、画里没有时长、节点和帧用 GUID 被指着。
+- 还没答的：每个节点加 GUID（动内核）。
