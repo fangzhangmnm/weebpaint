@@ -7,7 +7,6 @@ export interface EditorAdapter {
         peek?: Blob | null;
     }>;
     onSaved?(name: string): void;
-    mayWrite?(): boolean;
     editLocked?(name: string): boolean;
 }
 /** 锁着的文档被要求保存（见 EditorAdapter.editLocked）。app 层响亮报出来；人解锁之后再存，内存里的改动还在。 */

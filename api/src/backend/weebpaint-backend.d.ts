@@ -7,7 +7,8 @@ import { LayersFace } from "./layers-face.ts";
 import type { Gl2Port } from "../common/gl2-port.ts";
 import { type DocCompositorBytesFn } from "./doc-render.ts";
 import { type RgbaPlane } from "./png-codec.ts";
-import type { WeebPaintBackendInterface, BackendLayerNode, BackendDocInfo, BackendChangeEvent, BackendOpResult, BackendAddResult, ResolvedBrushSnapshot, StrokeId, FilterSessionId } from "./weebpaint-backend-interface.ts";
+import { type PaintingBackground } from "../common/painting-background.ts";
+import type { WeebPaintBackendInterface, BackendLayerNode, BackendUnreadableNode, BackendDocInfo, BackendChangeEvent, BackendOpResult, BackendAddResult, ResolvedBrushSnapshot, StrokeId, FilterSessionId } from "./weebpaint-backend-interface.ts";
 /** 壳侧编排钩子（进程内壳专用；headless 缺省 no-op。MCP/embedding 面走 onChange 事件——
  *  序列化墙那侧不存在这组细粒度钩子，它们是浏览器壳「同步刷新面板/画面」的过渡协作面）。 */
 export interface BackendShellHooks {
@@ -65,6 +66,8 @@ export interface BackendOpenResult {
         }[];
     };
 }
+/** 新建的画的背景：显示、白色（ORA 4 工单第一节；user 12-13 同意的模型）。读进来的画照文件，不用这个。 */
+export declare const NEW_PAINTING_BACKGROUND: PaintingBackground;
 export declare class WeebPaintBackend implements WeebPaintBackendInterface {
     private _history;
     private _wp2;
@@ -116,17 +119,23 @@ export declare class WeebPaintBackend implements WeebPaintBackendInterface {
     exportImage(fmt: "png" | "jpg"): Promise<Uint8Array>;
     docInfo(): BackendDocInfo;
     layerTree(): BackendLayerNode[];
+    unreadableNodes(): BackendUnreadableNode[];
+    nodeIdByGuid(guid: string): number | null;
+    background(): PaintingBackground;
     isDirty(): boolean;
     markSaved(): void;
     layerAdd(name?: string): BackendAddResult;
     layerDuplicate(id: number): BackendAddResult;
     layerRemove(id: number): BackendOpResult;
+    unreadableRemove(id: number): BackendOpResult;
     layerMove(id: number, delta: number): BackendOpResult;
     layerMergeDown(id: number): BackendOpResult;
     layerSetProp(id: number, prop: "name" | "visible" | "opacity" | "mode" | "clippingMask" | "lockAlpha", value: string | number | boolean): BackendOpResult;
     layerSetActive(id: number): boolean;
     layerClear(id: number): BackendOpResult;
     setReferenceLayer(id: number | null): BackendOpResult;
+    backgroundSetColor(color: string): BackendOpResult;
+    backgroundSetVisible(visible: boolean): BackendOpResult;
     crop(x: number, y: number, w: number, h: number): BackendOpResult;
     private _txGuard;
     undo(): boolean;

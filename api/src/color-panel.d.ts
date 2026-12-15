@@ -10,5 +10,6 @@ export declare function currentPanelColor(): string;
 export declare function refreshColorDisplay(): void;
 export declare function setColor(hex: string): void;
 export declare function setBrushColor(hex: string): void;
+export declare function onColorPanelOpenChange(fn: (open: boolean) => void): () => void;
 export declare function toggleColorPanel(force?: boolean): void;
 export declare function initColorPanel(ctx: AppContext): void;

@@ -47,7 +47,7 @@ export declare class RasterService {
         dstY: number;
     } | null;
     compositeOnce(nodes: DocNode[], docW: number, docH: number, bg?: Background, surrogates?: readonly SurrogateInput[], overlays?: readonly OverlayInput[]): PooledFBO;
-    compositeToBytes(nodes: DocNode[], docW: number, docH: number, surrogates?: readonly SurrogateInput[], overlays?: readonly OverlayInput[]): {
+    compositeToBytes(nodes: DocNode[], docW: number, docH: number, surrogates?: readonly SurrogateInput[], overlays?: readonly OverlayInput[], bg?: Background): {
         data: Uint8ClampedArray;
         w: number;
         h: number;

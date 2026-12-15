@@ -4,7 +4,7 @@ Procreate 级绘画 PWA。UI 中文。iPad 是手感的最终裁判。
 
 - **开工先看便条箱 `ai-docs/inbox/`**（兄弟仓 agent 留的便条，如 CatsUp 将来要的 iframe+ora 交接协议 / `@internal/paint-engine` 抽库；看完在便条末尾签「已阅」，不删。user 2026-09-07 立：「你 weebpaint 那里留个便条和看便条的钩子呗」；edited by Claude Fable 5.1）。
 - **待办总账 = `ai-docs/20260907-ledger.md`（纯索引，一条一行，详情在别处；`test/ledger-lint.test.mjs` 守格式/编号/指针）**：取活从这里取（丢「文件 + #编号」给新 agent）；新冒出来的事只加一行到这里，不在聊天里散养；`已问`/`待拍板` 行**不催**；user 提到 §6 远景行的触发词先翻详情再动手；便条箱每条便条在 §10 有对应行。user 2026-09-07 立：「wishlist 只放引用和概括，这样改 priority, reshuffle 的时候就比较好管理」。edited by Claude Fable 5.1 2026-09-07
-- **大局图 = `ai-docs/golden/`**（2026-12-14 起，做法照三维仓；user：「可能我们需要写golden svg了」）：第一张 `文件契约.svg`（由同名 `.gen.py` 生成；改了图里讲的东西同一个提交改图）。**动文件格式、版本号、`stack.xml`、`.weebpaint/` 的布局之前先看它**。画的是 ORA 4（`stack.xml` 带着、节点的 GUID、不是像素的背景；user 12-14 批了 ORA major 3 → 4）；工单 = `ai-docs/20261214-ora4-workorder.md`（总账 #108，七刀，第 1–6 刀在同一个 worktree 上做完、合回 main 的那一次才是 4.0.0），讨论和原话 = `ai-docs/talks/20261214-file-contract-long-horizon.md`。2026-12-15：第 1–5 刀做完，分支 `ora4` 上程序写的号是 4.0.0，下面「持久化立宪」那一条已经照 4 改了字；第 6 刀（背景的界面）没做，没合回 main。added by Claude Fable 5.2 2026-12-14 · edited by Claude Fable 5.2 2026-12-15
+- **大局图 = `ai-docs/golden/`**（2026-12-14 起，做法照三维仓；user：「可能我们需要写golden svg了」）：第一张 `文件契约.svg`（由同名 `.gen.py` 生成；改了图里讲的东西同一个提交改图）。**动文件格式、版本号、`stack.xml`、`.weebpaint/` 的布局之前先看它**。画的是 ORA 4（`stack.xml` 带着、节点的 GUID、不是像素的背景；user 12-14 批了 ORA major 3 → 4）；工单 = `ai-docs/20261214-ora4-workorder.md`（总账 #108，七刀，都做完了；2026-12-15 合回 main = v0.15.0，程序写的号是 4.0.0），讨论和原话 = `ai-docs/talks/20261214-file-contract-long-horizon.md`。下面「持久化立宪」那一条已经照 4 改了字。added by Claude Fable 5.2 2026-12-14 · edited by Claude Fable 5.2 2026-12-15
 
 ## 【宣发红线】（2026-08-28 user 拍板，字面执行；edited by Claude Fable 5）
 

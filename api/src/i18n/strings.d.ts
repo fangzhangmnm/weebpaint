@@ -162,12 +162,6 @@ export declare const S: {
         readonly ja: "アカウント / 追加";
         readonly tok: "nimi sina / sin";
     };
-    readonly "menu.checkerboard": {
-        readonly zh: "显示透明背景";
-        readonly en: "Show transparency";
-        readonly ja: "透明部分を表示";
-        readonly tok: "lukin e kule kon";
-    };
     readonly "menu.longPressPick": {
         readonly zh: "单指长按吸色";
         readonly en: "Long-press to pick color";
@@ -396,35 +390,11 @@ export declare const S: {
         readonly ja: "背景";
         readonly tok: "monsi";
     };
-    readonly "tm.bgTransparent": {
-        readonly zh: "透明（JPG=白底）";
-        readonly en: "Transparent (JPG = white)";
-        readonly ja: "透明（JPG は白）";
-        readonly tok: "ala (JPG la walo)";
-    };
-    readonly "tm.bgWhite": {
-        readonly zh: "白";
-        readonly en: "White";
-        readonly ja: "白";
-        readonly tok: "walo";
-    };
-    readonly "tm.bgBlack": {
-        readonly zh: "黑";
-        readonly en: "Black";
-        readonly ja: "黒";
-        readonly tok: "pimeja";
-    };
-    readonly "tm.bgCustom": {
-        readonly zh: "自定义";
-        readonly en: "Custom";
-        readonly ja: "カスタム";
-        readonly tok: "ante";
-    };
-    readonly "tm.bgCustomPh": {
-        readonly zh: "hex / 色名 / 5600k";
-        readonly en: "hex / color name / 5600k";
-        readonly ja: "hex / 色名 / 5600k";
-        readonly tok: "hex / nimi kule / 5600k";
+    readonly "tm.bgFollowsPainting": {
+        readonly zh: "跟着画：图层面板最下面「背景」那一行显示着，导出的图就垫背景色；不显示，PNG 透明的地方是透明的，JPG 没有透明，垫白。";
+        readonly en: "Follows the artwork: if the Background row at the bottom of the layers panel is shown, the exported image has the background color under it; if not, PNG keeps transparency and JPG (which has no transparency) gets white.";
+        readonly ja: "作品に従います：レイヤーパネルの一番下の「背景」が表示されていれば、書き出した画像に背景色が敷かれます。非表示なら PNG の透明部分は透明のまま、透明のない JPG は白になります。";
+        readonly tok: "ni li kepeken sitelen: lipu \"monsi\" lon anpa pi poki lipu li lon la, kule monsi li lon anpa. ona li lon ala la, PNG li jo e ala, JPG li jo e walo.";
     };
     readonly "tm.noSelectionNow": {
         readonly zh: "当前无选区";
@@ -827,12 +797,6 @@ export declare const S: {
         readonly en: "Ready";
         readonly ja: "準備完了";
         readonly tok: "pona";
-    };
-    readonly "status.checkerboard": {
-        readonly zh: "透明背景 · {s}";
-        readonly en: "Transparency · {s}";
-        readonly ja: "透明表示 · {s}";
-        readonly tok: "lukin kule kon · {s}";
     };
     readonly "status.longPressPick": {
         readonly zh: "长按吸色 · {s}";
@@ -4902,29 +4866,161 @@ export declare const S: {
         readonly ja: "この絵は新しい WeebPaint で書かれています。このバージョンにない機能は保存しても失われませんが、表示されません";
         readonly tok: "ilo WeebPaint sin li pali e sitelen ni. ilo ni li sona ala e ijo lili. sina awen e ona la ijo ni li moli ala. sina lukin ala e ona taso.";
     };
-    readonly "ss.overwriteNewerTitle": {
-        readonly zh: "覆盖更新版本写的画？";
-        readonly en: "Overwrite artwork written by a newer version?";
-        readonly ja: "新しいバージョンで作成された作品を上書きしますか？";
-        readonly tok: "sitelen ni li tan ilo sin. sina wile ala wile awen e ona?";
+    readonly "ss.docUnreadableLayers": {
+        readonly zh: "这张画里有 {n} 个图层这个版本读不了：不显示，也不参与合成。保存时它们原样留在文件里；图层面板里各有一行，可以在那里删掉";
+        readonly en: "{n} layer(s) in this painting can't be read by this version: they are not shown and not composited. Saving keeps them in the file as they are; each has a row in the layers panel, where it can be deleted";
+        readonly ja: "この絵には、このバージョンで読めないレイヤーが {n} 個あります。表示も合成もされません。保存時はそのままファイルに残します。レイヤーパネルにそれぞれの行があり、そこで削除できます";
+        readonly tok: "lipu lili {n} pi sitelen ni la ilo ni li ken ala lukin e ona. ona li lon ala sitelen. sina awen e sitelen la ona li awen lon lipu. ona li lon poki pi lipu lili. sina ken weka e ona lon ni.";
     };
-    readonly "ss.overwriteNewerMsg": {
-        readonly zh: "这画由 {writer} 写的，你是 {version}。保存会丢失新版本特有的属性（如新图层 flag 等）。建议先刷新升级。";
-        readonly en: "This artwork was written by {writer}; you're on {version}. Saving will lose properties specific to the newer version (such as new layer flags). Consider refreshing to upgrade first.";
-        readonly ja: "この作品は {writer} で作成されましたが、あなたは {version} です。保存すると新しいバージョン固有の属性（新しいレイヤーフラグなど）が失われます。先に更新してアップグレードすることをおすすめします。";
-        readonly tok: "ilo {writer} li sitelen e ona. taso sina kepeken e ilo {version}. sina awen la ijo pi ilo sin li weka. nasin pona: o open sin e mi lon tenpo open.";
+    readonly "lp.background": {
+        readonly zh: "背景";
+        readonly en: "Background";
+        readonly ja: "背景";
+        readonly tok: "monsi";
     };
-    readonly "ss.docNewerWarning": {
-        readonly zh: "这画由 {writer} 写的，你是 {version} —— 编辑保存会丢失新版特有的层属性。建议先刷新升级。";
-        readonly en: "This artwork was written by {writer}; you're on {version} — editing and saving will lose layer properties specific to the newer version. Consider refreshing to upgrade first.";
-        readonly ja: "この作品は {writer} で作成されましたが、あなたは {version} です —— 編集・保存すると新しいバージョン固有のレイヤー属性が失われます。先に更新してアップグレードすることをおすすめします。";
-        readonly tok: "ilo {writer} li sitelen e ona. taso sina kepeken e ilo {version}. sina ante la ijo pi ilo sin li weka. nasin pona: o open sin e mi.";
+    readonly "lp.backgroundTip": {
+        readonly zh: "这幅画的背景：一个颜色，跟着文件走。显示着 = 画布、保存的合成图和导出的图都垫这个颜色；不显示 = 透明的地方是透明的";
+        readonly en: "This artwork's background: one color, stored in the file. Shown = the canvas, the saved composite and exported images have this color underneath; hidden = transparent areas stay transparent";
+        readonly ja: "この作品の背景：ファイルに記録される 1 色。表示中はキャンバス・保存される合成画像・書き出し画像の下にこの色が敷かれます。非表示なら透明部分は透明のままです";
+        readonly tok: "monsi pi sitelen ni: kule wan li lon lipu. ona li lon la, kule ni li lon anpa. ona li lon ala la, ala li awen ala.";
     };
-    readonly "ss.notPushedNewer": {
-        readonly zh: "未推送：这画由更新版本写成，你取消了覆盖（本地与云端都保持原样）";
-        readonly en: "Not pushed: this artwork was written by a newer version and you cancelled the overwrite (local and cloud both left unchanged)";
-        readonly ja: "プッシュしていません：この作品は新しいバージョンで作成されており、上書きをキャンセルしました（ローカルとクラウドはどちらもそのまま）";
-        readonly tok: "mi pana ala: ilo sin li sitelen e ona. sina weka e awen. ilo ni en poki sewi li awen sama.";
+    readonly "lp.backgroundColor": {
+        readonly zh: "背景色（点了用取色面板改；再点一次就不改了）";
+        readonly en: "Background color (click to edit it in the color panel; click again to stop)";
+        readonly ja: "背景色（クリックでカラーパネルで変更、もう一度クリックで終了）";
+        readonly tok: "kule monsi (o luka la sina ante e ona lon poki kule. o luka sin la pini)";
+    };
+    readonly "lp.backgroundShown": {
+        readonly zh: "背景显示着（点了不显示）";
+        readonly en: "Background shown (click to hide)";
+        readonly ja: "背景を表示中（クリックで非表示）";
+        readonly tok: "monsi li lon (o luka la ona li weka)";
+    };
+    readonly "lp.backgroundHidden": {
+        readonly zh: "背景不显示（点了显示）";
+        readonly en: "Background hidden (click to show)";
+        readonly ja: "背景は非表示（クリックで表示）";
+        readonly tok: "monsi li lon ala (o luka la ona li lon)";
+    };
+    readonly "lp.unreadable": {
+        readonly zh: "这个版本读不了";
+        readonly en: "This version can't read this";
+        readonly ja: "このバージョンでは読めません";
+        readonly tok: "ilo ni li ken ala lukin e ni";
+    };
+    readonly "lp.unreadableTip": {
+        readonly zh: "这一层是别的版本或者别的程序写的，这个版本读不了：不显示、不能画、不能改。保存时原样留在文件里";
+        readonly en: "Written by another version or another program; this version can't read it: not shown, can't be painted on or changed. Saving keeps it in the file as it is";
+        readonly ja: "別のバージョンまたは別のソフトが書いたレイヤーで、このバージョンでは読めません。表示・描画・変更はできません。保存時はそのままファイルに残します";
+        readonly tok: "ilo ante li pali e lipu ni. ilo ni li ken ala lukin e ona. sina ken ala sitelen lon ona. sina awen e sitelen la ona li awen lon lipu.";
+    };
+    readonly "lp.delUnreadable": {
+        readonly zh: "从文件里删掉（可以撤销）";
+        readonly en: "Delete from the file (can be undone)";
+        readonly ja: "ファイルから削除（元に戻せます）";
+        readonly tok: "o weka tan lipu (sina ken weka e weka ni)";
+    };
+    readonly "lp.st.deletedUnreadable": {
+        readonly zh: "已删掉一个这个版本读不了的图层";
+        readonly en: "Deleted a layer this version can't read";
+        readonly ja: "このバージョンで読めないレイヤーを削除";
+        readonly tok: "lipu pi ken ala lukin li weka";
+    };
+    readonly "lp.st.restoredUnreadable": {
+        readonly zh: "已恢复一个这个版本读不了的图层";
+        readonly en: "Restored a layer this version can't read";
+        readonly ja: "このバージョンで読めないレイヤーを復元";
+        readonly tok: "lipu pi ken ala lukin li kama sin";
+    };
+    readonly "menu.notRead": {
+        readonly zh: "不认识或者读不了的数据…";
+        readonly en: "Data this version can't read…";
+        readonly ja: "読めないデータ…";
+        readonly tok: "ijo pi ken ala lukin…";
+    };
+    readonly "nr.hint": {
+        readonly zh: "这些在文件里，这个版本没有读，保存时原样写回。点一行 = 从文件里清掉：图层可以撤销；文件在关掉这幅画之前再点一下就放回去。";
+        readonly en: "These are in the file. This version did not read them; saving writes them back as they are. Click a row to remove it from the file: layers can be undone; files can be put back by clicking again until you close this artwork.";
+        readonly ja: "ファイルに入っていて、このバージョンが読んでいないものです。保存時はそのまま書き戻します。行をクリックするとファイルから取り除きます。レイヤーは元に戻せます。ファイルは、この作品を閉じるまではもう一度クリックすれば戻せます。";
+        readonly tok: "ijo ni li lon lipu. ilo ni li lukin ala e ona. sina awen la ona li awen sama. o luka e linja la ona li weka tan lipu. sina pini ala e sitelen la sina ken kama sin e ona.";
+    };
+    readonly "nr.empty": {
+        readonly zh: "没有了：文件里的东西这个版本都读了。";
+        readonly en: "Nothing left: this version has read everything in the file.";
+        readonly ja: "残っていません。ファイルの内容はすべて読み込まれています。";
+        readonly tok: "ala li awen. ilo ni li lukin e ijo ale lipu.";
+    };
+    readonly "nr.layer": {
+        readonly zh: "图层，内容不是 PNG · {path} · {size}";
+        readonly en: "Layer whose content is not a PNG · {path} · {size}";
+        readonly ja: "中身が PNG ではないレイヤー · {path} · {size}";
+        readonly tok: "lipu lili, ona li PNG ala · {path} · {size}";
+    };
+    readonly "nr.element": {
+        readonly zh: "图层栈里不认识的元素 <{tag}> · {size}";
+        readonly en: "Unknown element <{tag}> in the layer stack · {size}";
+        readonly ja: "レイヤースタック内の不明な要素 <{tag}> · {size}";
+        readonly tok: "ijo pi sona ala <{tag}> lon kulupu lipu · {size}";
+    };
+    readonly "nr.entry": {
+        readonly zh: "不认识的文件 · {size}";
+        readonly en: "Unknown file · {size}";
+        readonly ja: "不明なファイル · {size}";
+        readonly tok: "lipu pi sona ala · {size}";
+    };
+    readonly "nr.entryMentioned": {
+        readonly zh: "不认识的文件，<{tag}> 里写着它的路径 · {size}";
+        readonly en: "Unknown file, its path appears in <{tag}> · {size}";
+        readonly ja: "不明なファイル（<{tag}> にこのパスの記述あり） · {size}";
+        readonly tok: "lipu pi sona ala, nimi ona li lon <{tag}> · {size}";
+    };
+    readonly "nr.cleared": {
+        readonly zh: "清掉了，存出去的文件里没有它；点一下放回去 · {size}";
+        readonly en: "Removed: saved files will not contain it. Click to put it back · {size}";
+        readonly ja: "取り除きました（保存するファイルには入りません）。クリックで戻します · {size}";
+        readonly tok: "ona li weka. o luka la ona li kama sin · {size}";
+    };
+    readonly "nr.clear": {
+        readonly zh: "从文件里清掉（关掉这幅画之前放得回去）";
+        readonly en: "Remove from the file (can be put back until you close this artwork)";
+        readonly ja: "ファイルから取り除く（この作品を閉じるまで戻せます）";
+        readonly tok: "o weka tan lipu (sina pini ala e sitelen la ona li ken kama sin)";
+    };
+    readonly "nr.putBack": {
+        readonly zh: "放回文件里";
+        readonly en: "Put back into the file";
+        readonly ja: "ファイルに戻す";
+        readonly tok: "o kama sin lon lipu";
+    };
+    readonly "nr.st.cleared": {
+        readonly zh: "清掉了 {path}，下次保存时从文件里拿掉";
+        readonly en: "Removed {path}: it will be gone from the file at the next save";
+        readonly ja: "{path} を取り除きました。次の保存でファイルから消えます";
+        readonly tok: "{path} li weka. sina awen e sitelen la ona li lon ala lipu";
+    };
+    readonly "nr.st.restored": {
+        readonly zh: "放回去了：{path}";
+        readonly en: "Put back: {path}";
+        readonly ja: "戻しました：{path}";
+        readonly tok: "{path} li kama sin";
+    };
+    readonly "ss.docDuplicateGuids": {
+        readonly zh: "这张画的文件里有 {n} 个图层或图层组的 GUID 和别的重复：这些已经换成新的 GUID，画面不受影响";
+        readonly en: "{n} layer(s) or group(s) in this painting's file had a GUID that another one already has: they were given new GUIDs. The picture is not affected";
+        readonly ja: "この絵のファイルには、GUID がほかと重複しているレイヤーまたはグループが {n} 個ありました。それらには新しい GUID を割り当てました。絵の見た目は変わりません";
+        readonly tok: "lipu lili {n} pi sitelen ni li jo e nimi GUID sama. ilo li pana e nimi GUID sin tawa ona. sitelen li ante ala.";
+    };
+    readonly "ss.docUnreadBackground": {
+        readonly zh: "这张画的背景颜色或者显示开关这个版本读不了：先按不显示背景来显示。保存时原来的写法留着；你在图层面板最下面「背景」那一行改了，就存成你改的";
+        readonly en: "This version can't read this painting's background color or its show/hide setting: the background is treated as hidden for now. Saving keeps the original values; if you change them in the Background row at the bottom of the layers panel, your change is saved instead";
+        readonly ja: "この絵の背景色または表示設定は、このバージョンでは読めません。いまは背景を非表示として扱います。保存時は元の値をそのまま残します。レイヤーパネルの一番下の「背景」で変更した場合は、変更後のものが保存されます";
+        readonly tok: "ilo ni li ken ala sona e kule monsi anu lukin monsi pi sitelen ni. tenpo ni la monsi li lon ala. sina awen e sitelen la nasin sin li awen. sina ante e ona lon lipu \"monsi\" la ante sina li awen.";
+    };
+    readonly "ss.docUnknownBlend": {
+        readonly zh: "这张画里有图层用了这版不认识的混合模式：这些图层先按「正常」显示。保存时原来的混合模式留着；你给这样的图层换了混合模式，就存成你换的";
+        readonly en: "Some layers in this painting use a blend mode this version doesn't know: they are shown as Normal for now. Saving keeps the original blend mode; if you change the blend mode of such a layer, your choice is saved instead";
+        readonly ja: "この絵には、このバージョンが知らない合成モードを使うレイヤーがあります。いまは「通常」で表示します。保存時は元の合成モードをそのまま残します。そのレイヤーの合成モードを変更した場合は、変更後のものが保存されます";
+        readonly tok: "lipu lili pi sitelen ni li kepeken nasin wan pi ilo sin. ilo ni li sona ala e nasin ni. ona li lukin sama lipu pi nasin ala. sina awen e sitelen la nasin sin li awen. sina ante e nasin la ante sina li awen.";
     };
     readonly "ss.docTooNew": {
         readonly zh: "这张画是更新版本的 WeebPaint 写的（格式 {file}，这版只认到 {app}）：这版打不开，也没有改动它。请先「强制更新」再打开";

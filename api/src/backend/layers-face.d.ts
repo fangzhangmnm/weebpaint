@@ -1,8 +1,9 @@
 import type { History } from "./workpiece/history.ts";
-import type { LayerTree } from "./workpiece/layer-tree.ts";
+import { type LayerTree } from "./workpiece/layer-tree.ts";
 import type { LayerTiles, Rect } from "./workpiece/layer-tiles.ts";
 import { type PaintingView, type ViewLeaf, type ViewNode } from "./workpiece/painting-view.ts";
 import { type DocCompositorBytesFn } from "./doc-render.ts";
+import type { BackgroundComponent } from "./workpiece/background-component.ts";
 export type OpStatus = {
     ok: true;
 } | {
@@ -39,12 +40,15 @@ export declare class LayersFace {
     private _port;
     private _status;
     private _compositor;
+    private _background;
     constructor(deps: {
         history: History;
         tree: LayerTree;
         tiles: LayerTiles;
         port: PaintingView;
         status?: (msg: string) => void;
+        /** 这幅画的背景部件（PaintingWorkpiece.background）。 */
+        background: BackgroundComponent;
         /** per-tenant 合成注入（C7）：多 backend 并存时各持己面；缺省回落 doc-render 全局接缝（壳单租户）。 */
         compositorBytes?: DocCompositorBytesFn;
     });
@@ -58,6 +62,8 @@ export declare class LayersFace {
     duplicateNode(id: number, o?: RunOpts): AddNodeResult;
     /** 删除叶层（keep-one 守卫：msg="keep-one guard"）。 */
     removeLayer(id: number, _layerName: string, o?: RunOpts): OpStatus;
+    /** 删掉一个读不了的节点（整个元素和它指着的文件；一步撤销，撤销回来字节一样）。msg="not-unreadable"。 */
+    removeUnreadable(id: number, statuses?: TreeStatuses, o?: RunOpts): OpStatus;
     /** 删组（连带 children；删到 0 叶自动补一张空层）。 */
     deleteGroup(id: number, statuses: TreeStatuses, o?: RunOpts): OpStatus;
     /** 同级上移/下移（delta=+1 上 / -1 下）。 */
@@ -72,6 +78,14 @@ export declare class LayersFace {
     setReferenceLayer(id: number | null, o?: RunOpts): OpStatus;
     /** 清空叶层像素（保留图层/名字/属性）。 */
     clearLayer(id: number, o?: RunOpts): OpStatus;
+    /** 改背景色（"#rrggbb"）。标签 backgroundColor = 内容。msg="bad-color"（不是这个写法）| "unchanged"（和现在一样，不占撤销的步）。 */
+    setBackgroundColor(color: string, statuses?: TreeStatuses, o?: RunOpts): OpStatus;
+    /** 开关背景的眼睛。标签 backgroundVisible = 看法（进文件）。msg="unchanged"。 */
+    setBackgroundVisible(visible: boolean, statuses?: TreeStatuses, o?: RunOpts): OpStatus;
+    /** 按 GUID 找节点（图层、图层组、读不了的节点都算），交回它的 id；这幅画里没有 = null。 */
+    idByGuid(guid: string): number | null;
+    /** 一个节点的 GUID；这幅画里没有这个 id = null。 */
+    guidOf(id: number): string | null;
     /** 焦点写（显式声明的不入 undo 写；undo/redo 的焦点还原由根快照天然给出）。 */
     setActive(id: number): boolean;
     /** 新建空组（恒插 active **同级**之上，与 addLayer 同规则；active=新组）。命名归调用方（UI 惯例「组 N」）。 */

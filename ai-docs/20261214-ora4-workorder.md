@@ -394,3 +394,11 @@
   3. 没人认领的文件，要是图层栈里某个不认识的元素的原文里写着它的路径，那一行写出来是哪个元素（它多半在用这个文件）。只是查字，不拦。
   4. 单子里没有的：节点袋子里的属性和子元素（第四节定的）；工作台设置、录像、参考清单整个比这一版新的那三样（打开时各有各的提示，字节各自带着）。
 - 内核没动；给三维的：没有。
+
+## 合回 main 之前的数据安全审查（2026-12-15，Claude Fable 5.2；user：「审查一下数据安全红线。没问题就合吧」）
+
+- 读了：`ora.ts`、`ora-stack-xml.ts`、`format/layout.ts`、`format/migrate.ts` 全文，`layer-tree.ts` 里搬动袋子和读不了的节点的操作，`session-state.ts` / `editor-session.ts` / `session.ts` / `not-read-data.ts` / 修改锁表 / 部件和门面的改动。
+- 修了一处：读不了的图层的 `src` 指着这一版自己会写的路径（desk、录像的 json 和 mp4、参考目录里的文件）时，编码器把那个路径写两遍，zip 打包抛 `File already exists`，这幅画从此存不上。现在那个路径只留这一版写的那一份；这一次不写那个文件时，带着的那一份照旧写回。测试在 `test/format-ora-unreadable.test.mjs` 最后一条。
+- 没有 user 原话的一处：「写这画的 app 版本比本版新 → 落盘前确认」那一层退役（第 5 刀）在刀表里，刀表 user 回的是「tentative」。合回时在对话里报了。
+- 跑了：`npm test` 1918 过、1 红（总账 lint 的指针，worktree 里找不到那个文件，主文件夹里不红）；`tsc --noEmit` 过。在提交 2342dc26 上。
+

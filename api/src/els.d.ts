@@ -105,8 +105,9 @@ export declare const els: {
     menuEncrypt: HTMLElement;
     menuEncryptLabel: HTMLElement;
     menuLockEdit: HTMLElement;
+    menuNotRead: HTMLElement;
+    menuNotReadCount: HTMLElement;
     topEncLock: HTMLElement;
-    menuCheckerboard: HTMLElement;
     menuPixelGrid: HTMLElement;
     menuDocGrid: HTMLElement;
     menuDocGridCell: HTMLElement;

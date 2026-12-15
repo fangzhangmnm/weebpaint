@@ -9,7 +9,6 @@ export interface ExportOpts {
         h: number;
     } | null;
     defringe?: boolean;
-    bg?: string;
     onAudit?: (a: AlphaAudit) => void;
     upscale?: number;
 }

@@ -6,6 +6,8 @@ export interface Stamp {
     patch: number;
 }
 /** 本版写出的拍子（SSoT）。
+ *  ora 4 = 2026-12-15 ORA 4 工单（user 12-14 批 major 3 → 4）：stack.xml 带着、节点的 GUID（像素文件 data/<guid>.png，不再写 weebpaint:id）、
+ *    文件一级的背景、`.weebpaint/` 一家一个文件夹（workbench / timelapse / references）。读 0–3 照原样读（layout.ts）。
  *  ora 3 = 2026-09-29 持久化立宪（参考清单独立成目录、desk 带 version）；minor / patch 键 2026-10-21 起写（之前 = 3.0.0）。
  *  desk 1 = 2026-09-29 起的形状；timelapse 1 = 2026-08-19 起的形状；brush 1 = v99 schema（brushes.ts 头）；rackMeta 1 = 2026-07 rack v2 起的形状。 */
 export declare const FORMAT: Readonly<Record<Component, Readonly<Stamp>>>;

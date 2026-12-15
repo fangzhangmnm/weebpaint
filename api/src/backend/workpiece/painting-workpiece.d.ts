@@ -1,11 +1,26 @@
 import { Workpiece, type WorkpieceOpts } from "./workpiece.ts";
 import { LayerTiles, type TilesHost, type Rect } from "./layer-tiles.ts";
-import { LayerTree } from "./layer-tree.ts";
+import { LayerTree, type CarriedXml, type StackXmlCarried, type UnreadableStackNode } from "./layer-tree.ts";
 import { SelectionComponent } from "./selection-component.ts";
 import { FloatLayerComponent } from "./float-component.ts";
 import { PendingFill } from "./pending-fill.ts";
 import { PerspComponent, type PerspHost } from "./persp-component.ts";
-export interface PaintingDataLeaf {
+import { BackgroundComponent } from "./background-component.ts";
+import { type PaintingBackground } from "../../common/painting-background.ts";
+/** 节点上带着的（ORA 4 工单第 1 刀；意思见 layer-tree.ts 的 NodeCarried）。都可以没有。 */
+interface PaintingDataCarried {
+    carried?: CarriedXml;
+    unknownCompositeOp?: string;
+}
+/**
+ * 节点的身份（ORA 4 工单第 3 刀）：guid = 文件里的身份；id = 内存里的句柄，不进文件。
+ * 两个都可以不给：load 的时候没给 id 的照先后发；没给 guid、给的不是 GUID 的写法、和前面的节点重复的，发新的（exportData 交出来的每个节点都有）。
+ */
+interface PaintingDataIdentity {
+    id?: number;
+    guid?: string;
+}
+export interface PaintingDataLeaf extends PaintingDataCarried, PaintingDataIdentity {
     id?: number;
     name: string;
     visible: boolean;
@@ -18,7 +33,7 @@ export interface PaintingDataLeaf {
         bytes: Uint8ClampedArray;
     } | null;
 }
-export interface PaintingDataGroup {
+export interface PaintingDataGroup extends PaintingDataCarried, PaintingDataIdentity {
     id?: number;
     name: string;
     visible: boolean;
@@ -27,13 +42,24 @@ export interface PaintingDataGroup {
     clippingMask: boolean;
     children: PaintingDataNode[];
 }
-export type PaintingDataNode = PaintingDataLeaf | PaintingDataGroup;
+/** 读不了的节点（ORA 4 工单第 2 刀；意思见 layer-tree.ts 的 TreeUnreadable）。判别："unreadable" in n，先于 "children" in n。 */
+export interface PaintingDataUnreadable extends PaintingDataIdentity {
+    unreadable: UnreadableStackNode;
+}
+export type PaintingDataNode = PaintingDataLeaf | PaintingDataGroup | PaintingDataUnreadable;
 export interface PaintingData {
     width: number;
     height: number;
     activeId?: number | null;
     referenceLayerId?: number | null;
     nodes: PaintingDataNode[];
+    /** <image> 的 xres / yres 原文；没有 = 不写进文件。 */
+    xres?: string;
+    yres?: string;
+    /** <image> 和根 <stack> 上带着的。 */
+    stackXmlCarried?: StackXmlCarried;
+    /** 背景（ORA 4 工单第 4 刀）：一个颜色、一个眼睛。没有这个键 = 文件里没有背景 = 不显示、没有颜色（load 不猜、不补白）。exportData 交出来的一定有。 */
+    background?: PaintingBackground;
 }
 export declare class PaintingWorkpiece extends Workpiece {
     readonly layerTiles: LayerTiles;
@@ -42,6 +68,7 @@ export declare class PaintingWorkpiece extends Workpiece {
     readonly floatLayer: FloatLayerComponent;
     readonly pendingFill: PendingFill;
     readonly persp: PerspComponent;
+    readonly background: BackgroundComponent;
     constructor(opts: WorkpieceOpts & {
         host?: TilesHost;
         tree?: {
@@ -59,3 +86,4 @@ export declare class PaintingWorkpiece extends Workpiece {
     private _requireTree;
     private _buildNodes;
 }
+export {};

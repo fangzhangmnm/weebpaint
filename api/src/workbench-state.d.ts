@@ -25,7 +25,6 @@ declare function freshGroups(): {
         layerMode: string;
         clipSelection: boolean;
         defringePng: boolean;
-        bg: string;
     };
     exportUpscale: number;
     colorPanel: {
@@ -179,7 +178,6 @@ declare function freshGroups(): {
         layerMode: string;
     };
     viewport: EditorViewport | null;
-    checkboard: boolean;
     pixelGrid: boolean;
     longPressPick: boolean;
     menuTab: string;
@@ -207,7 +205,6 @@ export declare const desk: {
         layerMode: string;
         clipSelection: boolean;
         defringePng: boolean;
-        bg: string;
         upscale: number;
     };
     colorPanel: {
@@ -358,7 +355,6 @@ export declare const desk: {
         layerMode: string;
     };
     viewport: EditorViewport | null;
-    checkboard: boolean;
     pixelGrid: boolean;
     longPressPick: boolean;
     menuTab: string;
@@ -371,7 +367,7 @@ export declare const desk: {
     readonly toolDials: unknown;
     readonly palette: unknown;
     readonly blender: unknown;
-    syncRuntimeForSave(vp: EditorViewport, checkboard: boolean, extra?: {
+    syncRuntimeForSave(vp: EditorViewport, extra?: {
         toolDials?: unknown;
         palette?: unknown;
         blender?: unknown;

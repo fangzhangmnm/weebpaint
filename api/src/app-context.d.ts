@@ -29,7 +29,6 @@ export interface EditorRuntimeState {
     longPressPick: boolean;
     singleFingerDraw: boolean;
     pickMode: string;
-    checkerboard: boolean;
     toolStates: Record<string, ToolDial>;
 }
 export interface DialReactive {
@@ -99,7 +98,6 @@ export interface AppContext {
     withBusy: <T>(label: string, fn: () => Promise<T> | T) => Promise<T>;
     leftDial: LeftDialHandle;
     updateSaveStatus: () => void;
-    updateNewerBanner: () => void;
     isMidOperation: () => boolean;
     pullSettingsAndState: () => void;
     updateZoomLabel: () => void;
@@ -121,7 +119,6 @@ export interface AppContext {
     referenceWindow: ReferenceWindowHandle;
     paletteWindow: PaletteWindowHandle;
     setColor: (hex: string) => void;
-    applyCheckerboard: (on: boolean) => void;
     renderLayersPanel: () => void;
     setGalleryOpen: (open: boolean) => void;
     checkQuotaAndWarn: () => Promise<void>;

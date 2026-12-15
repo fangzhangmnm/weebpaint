@@ -15,6 +15,7 @@ type StampCollect = {
     bw: number;
     bh: number;
 } | null;
+import type { GLDoc } from "./shell/gl-board.ts";
 import type { PaintingView, ViewLeaf } from "./backend/workpiece/painting-view.ts";
 import type { LayerPixels } from "./backend/tiles/tile-layer.ts";
 interface Viewport {
@@ -151,7 +152,7 @@ export declare class Board {
     _showCursor: boolean;
     _voidColor: string;
     _voidDotColor: string;
-    _showCheckerboard: boolean;
+    _bgPreview: string | null;
     _pixelGridEnabled: boolean;
     _docGridOn: boolean;
     _docGridCell: number;
@@ -189,7 +190,11 @@ export declare class Board {
     _setupGLBoard(): void;
     setDoc(doc: PaintingView): void;
     private _scheduleGlWarmUp;
-    setShowCheckerboard(on: boolean): void;
+    setBackgroundPreview(hex: string | null): void;
+    /** 画面上这幅画的背景色："#rrggbb"；背景不显示 = null。 */
+    _shownBackground(): string | null;
+    /** 交给 GLBoard 的那一份 doc：有预览色时背景换成预览色。 */
+    _glDoc(): GLDoc;
     setPixelGridEnabled(on: boolean): void;
     getPixelGridEnabled(): boolean;
     setDocGrid(on: boolean, cell: number): void;
@@ -295,8 +300,8 @@ export declare class Board {
     glWarpBakeFn(): WarpBakeFn | null;
     _glFloatInputs(): FloatInput[];
     _isLivePreview(): boolean;
-    compositeNodesToCanvas(nodes: readonly unknown[], docW: number, docH: number): HTMLCanvasElement | null;
-    compositeNodesToBytes(nodes: readonly unknown[], docW: number, docH: number): {
+    compositeNodesToCanvas(nodes: readonly unknown[], docW: number, docH: number, background?: string | null): HTMLCanvasElement | null;
+    compositeNodesToBytes(nodes: readonly unknown[], docW: number, docH: number, background?: string | null): {
         data: Uint8ClampedArray;
         w: number;
         h: number;
