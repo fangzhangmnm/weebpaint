@@ -629,33 +629,65 @@ export function curveEditorRender(Vue: any): any {
 }
 
 export function layersPanelRender(Vue: any): any {
-  const { renderList: _renderList, Fragment: _Fragment, openBlock: _openBlock, createElementBlock: _createElementBlock, resolveComponent: _resolveComponent, createBlock: _createBlock } = Vue
+  const { renderList: _renderList, Fragment: _Fragment, openBlock: _openBlock, createElementBlock: _createElementBlock, toDisplayString: _toDisplayString, createElementVNode: _createElementVNode, withModifiers: _withModifiers, normalizeClass: _normalizeClass, normalizeStyle: _normalizeStyle, createCommentVNode: _createCommentVNode, resolveComponent: _resolveComponent, createBlock: _createBlock } = Vue
+  
+  const _hoisted_1 = ["data-layer-id", "title"]
+  const _hoisted_2 = { class: "layer-name layer-unreadable-name" }
+  const _hoisted_3 = ["title", "onClick"]
   
   return function render(_ctx, _cache) {
     const _component_LayerRow = _resolveComponent("LayerRow")
   
     return (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(_ctx.rows, (r) => {
-      return (_openBlock(), _createBlock(_component_LayerRow, {
-        key: r.layer.id,
-        layer: r.layer,
-        depth: r.depth,
-        "is-group": r.isGroup,
-        collapsed: r.collapsed,
-        "child-leaf-count": r.childLeafCount,
-        active: r.active,
-        "is-ref": r.isRef,
-        expanded: _ctx.layersUi.expandedId === r.layer.id,
-        "menu-open": _ctx.layersUi.menuId === r.layer.id,
-        renaming: _ctx.layersUi.renameId === r.layer.id,
-        "can-up": r.canUp,
-        "can-down": r.canDown,
-        "can-del": r.canDel,
-        "can-duplicate": r.canDuplicate,
-        "can-merge-down": r.canMergeDown,
-        "has-px": r.hasPx,
-        "can-move-out": r.canMoveOut,
-        "move-targets": r.moveTargets
-      }, null, 8 /* PROPS */, ["layer", "depth", "is-group", "collapsed", "child-leaf-count", "active", "is-ref", "expanded", "menu-open", "renaming", "can-up", "can-down", "can-del", "can-duplicate", "can-merge-down", "has-px", "can-move-out", "move-targets"]))
+      return (_openBlock(), _createElementBlock(_Fragment, {
+        key: r.layer.id
+      }, [
+        (r.unreadable)
+          ? (_openBlock(), _createElementBlock("div", {
+              key: 0,
+              class: _normalizeClass(["layer-row layer-unreadable-row", { 'layer-nested': r.depth > 0 }]),
+              style: _normalizeStyle({ marginLeft: (6 + r.depth * 9) + 'px' }),
+              "data-layer-id": String(r.layer.id),
+              title: _ctx.L.unreadableTip
+            }, [
+              _createElementVNode("span", _hoisted_2, _toDisplayString(r.unreadable.label), 1 /* TEXT */),
+              _createElementVNode("button", {
+                type: "button",
+                class: "layer-tools-btn",
+                "data-op": "content",
+                title: _ctx.L.delUnreadable,
+                onClick: _withModifiers($event => (_ctx.delUnreadable(r.layer.id)), ["stop"])
+              }, [...(_cache[0] || (_cache[0] = [
+                _createElementVNode("svg", {
+                  viewBox: "0 0 24 24",
+                  "aria-hidden": "true"
+                }, [
+                  _createElementVNode("use", { href: "#trash-can" })
+                ], -1 /* CACHED */)
+              ]))], 8 /* PROPS */, _hoisted_3)
+            ], 14 /* CLASS, STYLE, PROPS */, _hoisted_1))
+          : (_openBlock(), _createBlock(_component_LayerRow, {
+              key: 1,
+              layer: r.layer,
+              depth: r.depth,
+              "is-group": r.isGroup,
+              collapsed: r.collapsed,
+              "child-leaf-count": r.childLeafCount,
+              active: r.active,
+              "is-ref": r.isRef,
+              expanded: _ctx.layersUi.expandedId === r.layer.id,
+              "menu-open": _ctx.layersUi.menuId === r.layer.id,
+              renaming: _ctx.layersUi.renameId === r.layer.id,
+              "can-up": r.canUp,
+              "can-down": r.canDown,
+              "can-del": r.canDel,
+              "can-duplicate": r.canDuplicate,
+              "can-merge-down": r.canMergeDown,
+              "has-px": r.hasPx,
+              "can-move-out": r.canMoveOut,
+              "move-targets": r.moveTargets
+            }, null, 8 /* PROPS */, ["layer", "depth", "is-group", "collapsed", "child-leaf-count", "active", "is-ref", "expanded", "menu-open", "renaming", "can-up", "can-down", "can-del", "can-duplicate", "can-merge-down", "has-px", "can-move-out", "move-targets"]))
+      ], 64 /* STABLE_FRAGMENT */))
     }), 128 /* KEYED_FRAGMENT */))
   }
 }

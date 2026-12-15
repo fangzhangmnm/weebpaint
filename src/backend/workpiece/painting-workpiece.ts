@@ -14,7 +14,7 @@
 
 import { Workpiece, type WorkpieceOpts, type CollectorComponent } from "./workpiece.ts";
 import { LayerTiles, type TilesHost, type Rect } from "./layer-tiles.ts";
-import { LayerTree, isGroupNode, type TreeJson, type TreeNode, type TreeLeaf, type CarriedXml, type StackXmlCarried } from "./layer-tree.ts";
+import { LayerTree, isGroupNode, isLeafNode, isUnreadableNode, type TreeJson, type TreeNode, type TreeLeaf, type CarriedXml, type StackXmlCarried, type UnreadableStackNode } from "./layer-tree.ts";
 import { SelectionComponent } from "./selection-component.ts";
 import { FloatLayerComponent } from "./float-component.ts";
 import { PendingFill } from "./pending-fill.ts";
@@ -33,7 +33,9 @@ export interface PaintingDataGroup extends PaintingDataCarried {
   id?: number; name: string; visible: boolean; opacity: number; mode: string;
   clippingMask: boolean; children: PaintingDataNode[];
 }
-export type PaintingDataNode = PaintingDataLeaf | PaintingDataGroup;
+/** 读不了的节点（ORA 4 工单第 2 刀；意思见 layer-tree.ts 的 TreeUnreadable）。判别："unreadable" in n，先于 "children" in n。 */
+export interface PaintingDataUnreadable { id?: number; unreadable: UnreadableStackNode }
+export type PaintingDataNode = PaintingDataLeaf | PaintingDataGroup | PaintingDataUnreadable;
 export interface PaintingData {
   width: number; height: number;
   activeId?: number | null;
@@ -136,7 +138,8 @@ export class PaintingWorkpiece extends Workpiece {
       created = built.refs;
       const firstLeaf = (ns: TreeNode[]): number | null => {
         for (const n of ns) {
-          if (!isGroupNode(n)) return n.id;
+          if (isLeafNode(n)) return n.id;
+          if (isUnreadableNode(n)) continue;
           const r = firstLeaf(n.children); if (r !== null) return r;
         }
         return null;
@@ -161,7 +164,8 @@ export class PaintingWorkpiece extends Workpiece {
   exportData(): PaintingData {
     const tree = this._requireTree();
     const v = tree.view();
-    const walk = (ns: readonly TreeNode[]): PaintingDataNode[] => ns.map((n) => {
+    const walk = (ns: readonly TreeNode[]): PaintingDataNode[] => ns.map((n): PaintingDataNode => {
+      if (isUnreadableNode(n)) return { id: n.id, unreadable: n.unreadable };
       if (isGroupNode(n)) {
         return { id: n.id, name: n.name, visible: n.visible, opacity: n.opacity, mode: n.mode, clippingMask: n.clippingMask, ...carriedOf(n), children: walk(n.children) };
       }
@@ -198,6 +202,7 @@ export class PaintingWorkpiece extends Workpiece {
     const nextAuto = () => { while (usedIds.has(auto)) auto++; usedIds.add(auto); return auto; };
     const walk = (ns: PaintingDataNode[]): TreeNode[] => ns.map((n): TreeNode => {
       const id = n.id ?? nextAuto();
+      if ("unreadable" in n) return { id, unreadable: n.unreadable };
       if ("children" in n) {
         return { id, name: n.name, visible: n.visible, opacity: n.opacity, mode: n.mode, clippingMask: n.clippingMask, ...carriedOf(n), children: walk(n.children) };
       }

@@ -10,9 +10,9 @@
 // mergeDown 的合成字节在此烤（renderNodesToBytes 纯函数面）——v2 verb 收字节不碰 GL（T3a 定形）。
 
 import type { History } from "./workpiece/history.ts";
-import type { LayerTree, LayerPropKey } from "./workpiece/layer-tree.ts";
+import { isUnreadableNode, type LayerTree, type LayerPropKey } from "./workpiece/layer-tree.ts";
 import type { LayerTiles, Rect } from "./workpiece/layer-tiles.ts";
-import { type PaintingView, type ViewLeaf, type ViewGroup, type ViewNode } from "./workpiece/painting-view.ts";
+import { isViewUnreadable, type PaintingView, type ViewLeaf, type ViewNode } from "./workpiece/painting-view.ts";
 import { renderNodesToBytes, type DocCompositorBytesFn } from "./doc-render.ts";
 
 export type OpStatus = { ok: true } | { ok: false; msg?: string };
@@ -67,7 +67,9 @@ export class LayersFace {
   /** 复制节点——叶或组（插源之上 + 设 active；叶 tileset 句柄共享零拷贝、组递归深拷）。
    *  msg="max"（叶数预算超上限）|"missing"。 */
   duplicateNode(id: number, o?: RunOpts): AddNodeResult {
-    if (!this._tree.nodeById(id)) return { ok: false, msg: "missing" };
+    const src = this._tree.nodeById(id);
+    if (!src) return { ok: false, msg: "missing" };
+    if (isUnreadableNode(src)) return { ok: false, msg: "unreadable" };   // 读不了的节点不能复制
     const r = this._point("duplicateNode", o, () => this._tree.duplicateNode(id));
     if (!r.ok) return { ok: false, msg: r.msg };
     if (!r.value) return { ok: false, msg: "max" };
@@ -79,6 +81,13 @@ export class LayersFace {
     const r = this._point("removeLayer", o, () => this._tree.removeLayer(id));
     if (!r.ok) return { ok: false, msg: r.msg };
     return r.value ? { ok: true } : { ok: false, msg: "keep-one guard" };
+  }
+
+  /** 删掉一个读不了的节点（整个元素和它指着的文件；一步撤销，撤销回来字节一样）。msg="not-unreadable"。 */
+  removeUnreadable(id: number, statuses?: TreeStatuses, o?: RunOpts): OpStatus {
+    const r = this._point("removeUnreadable", { ...o, statuses }, () => this._tree.removeUnreadable(id));
+    if (!r.ok) return { ok: false, msg: r.msg };
+    return r.value ? { ok: true } : { ok: false, msg: "not-unreadable" };
   }
 
   /** 删组（连带 children；删到 0 叶自动补一张空层）。 */
@@ -103,11 +112,9 @@ export class LayersFace {
     if (!top || top.isGroup) return { ok: false, msg: "bottom" };
     const loc = port.locateNode(id);
     if (!loc || loc.index <= 0) return { ok: false, msg: "bottom" };
-    const siblings: readonly ViewNode[] = loc.parentId == null
-      ? port.layers
-      : (port.findLayer(loc.parentId) as ViewGroup | null)?.children ?? [];
-    const underNode = siblings[loc.index - 1];
-    if (!underNode || underNode.isGroup) return { ok: false, msg: "merge-into-group" };
+    // 正下方 = 整个图层栈里的正下方（连读不了的节点在内）：是组、或者是读不了的节点，都不能合进去。
+    const underNode = loc.siblings[loc.index - 1];
+    if (!underNode || isViewUnreadable(underNode) || underNode.isGroup) return { ok: false, msg: "merge-into-group" };
     const under = underNode;
     if (under.clippingMask && !top.clippingMask) return { ok: false, msg: "clipping-under" };
     const L = top as ViewLeaf;

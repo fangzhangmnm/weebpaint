@@ -13,12 +13,14 @@
 // 带着（ORA 4 工单第 1 刀，2026-12-15）：<image>、根 <stack>、<stack>、<layer> 上这一版不读的属性，<image> 下面和 <layer> 里面
 //   这一版不读的子元素，读的时候原样收进那个节点的袋子（CarriedXml），写的时候写回原来的元素上 / 原来的父元素里。
 //   认识的属性永远由程序自己写，袋子里不许有认识的名字（写的时候查，有 = 抛）。
-//   <stack> 里面既不是 <layer> 也不是 <stack> 的元素占着图层栈里的一个位置，归第 2 刀，这里还不带。
+// 读不了的节点（ORA 4 工单第 2 刀，2026-12-15）：<stack>（包括根 <stack>）里面既不是 <layer> 也不是 <stack> 的元素，和 src 指的文件这一版读不了的 <layer>，
+//   占着图层栈里的一个位置：整个元素原样收着（UnreadableStackNode.xml），写的时候写回同一个位置。「src 读不读得了」由调用方答（parseStackXml 的 layerSourceReadable；
+//   这个模块不碰 zip、不碰 PNG）。
 //   需要的 DOM 接口：getAttribute、children、attributes（name / value）、childNodes（nodeType / nodeValue）、tagName。
 
 import { FORMAT, readOraStamp, type Stamp } from "./format/migrate.ts";   // 格式版本纪律：ora 的拍子 SSoT
-import type { CarriedXml, StackXmlCarried } from "./workpiece/layer-tree.ts";
-export type { CarriedXml, StackXmlCarried };
+import type { CarriedXml, StackXmlCarried, UnreadableStackNode } from "./workpiece/layer-tree.ts";
+export type { CarriedXml, StackXmlCarried, UnreadableStackNode };
 
 // 写入端读到的节点 / doc 的最小结构（doc.js 本体仍未类型化）。
 export interface OraNode {
@@ -29,7 +31,7 @@ export interface OraNode {
   mode?: string;
   clippingMask?: boolean;
   isGroup: boolean;
-  children?: OraNode[];
+  children?: OraStackNode[];
   bboxX?: number;
   bboxY?: number;
   lockAlpha?: boolean;
@@ -38,8 +40,12 @@ export interface OraNode {
   /** 这一版不认识的 composite-op 的原文：有 = 写它（合成时这一层当正常）。 */
   unknownCompositeOp?: string;
 }
+/** 写入端的读不了的节点：整个元素原样写回这个位置。 */
+export interface OraUnreadableNode { id?: number; unreadable: UnreadableStackNode }
+export type OraStackNode = OraNode | OraUnreadableNode;
+const isOraUnreadable = (n: OraStackNode): n is OraUnreadableNode => "unreadable" in n;
 export interface OraDoc {
-  layers: readonly OraNode[];
+  layers: readonly OraStackNode[];
   width: number;
   height: number;
   activeId?: number | null;
@@ -65,9 +71,12 @@ interface ParsedCommon {
   /** 这一版不认识的 composite-op 的原文（这时 mode 是 "source-over"）；认识 = 不带这个键。 */
   unknownCompositeOp?: string;
 }
+/** 读不了的节点（判别："unreadable" in n，先于 isGroup）。id = <layer> 上的 weebpaint:id（不认识的元素没有 = null）。src = <layer> 的 src 原文（不认识的元素 = null）。 */
+export interface ParsedUnreadable { unreadable: true; id: number | null; xml: string; why: UnreadableStackNode["why"]; tag: string; name: string; src: string | null }
 export type ParsedNode =
   | (ParsedCommon & { isGroup: true; children: ParsedNode[] })
-  | (ParsedCommon & { isGroup: false; src: string; x: number; y: number; lockAlpha: boolean; isReference: boolean });
+  | (ParsedCommon & { isGroup: false; src: string; x: number; y: number; lockAlpha: boolean; isReference: boolean })
+  | ParsedUnreadable;
 
 const XML_ENT: Record<string, string> = {
   "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&apos;",
@@ -99,9 +108,16 @@ function attrPairs(el: Element): AttrPair[] {
   return out;
 }
 const prefixOf = (qname: string): string | null => { const i = qname.indexOf(":"); return i > 0 ? qname.slice(0, i) : null; };
-/** 一个元素（连同它里面的）→ XML 文字。scope = 走到这里已经声明过的前缀；用到了没声明的前缀就记进 used。 */
-function serializeElement(el: Element, declared: ReadonlySet<string>, used: Set<string>): string {
-  const attrs = attrPairs(el);
+/** 一个元素（连同它里面的）→ XML 文字。scope = 走到这里已经声明过的前缀；用到了没声明的前缀就记进 used。
+ *  top = 只对最外面这个元素：override 换掉同名属性的值（没有这个属性就加在最后），extra 加在最后。 */
+function serializeElement(el: Element, declared: ReadonlySet<string>, used: Set<string>, top?: { override?: ReadonlyMap<string, string>; extra?: readonly AttrPair[] }): string {
+  let attrs = attrPairs(el);
+  if (top?.override?.size) {
+    const ov = top.override;
+    attrs = attrs.map(([k, v]): AttrPair => (ov.has(k) ? [k, ov.get(k)!] : [k, v]));
+    for (const [k, v] of ov) if (!attrs.some(([n]) => n === k)) attrs.push([k, v]);
+  }
+  if (top?.extra?.length) attrs = [...attrs, ...top.extra];
   const here = new Set(declared);
   for (const [k] of attrs) if (k.startsWith("xmlns:")) here.add(k.slice(6));
   const note = (qname: string): void => { const p = prefixOf(qname); if (p !== null && p !== "xmlns" && p !== "xml" && !here.has(p)) used.add(p); };
@@ -202,16 +218,29 @@ export const usableLayerId = (id: unknown): id is number => typeof id === "numbe
  * （第几个 = 同一种走法里第几片不可用的叶；「-」开头的永远不和 layer<数字> 撞）。可用的照旧 data/layer<id>.png——正常文档（id 都不重复）写出来和以前逐字节一样。
  * 以前没有 id 的叶写成 data/layerundefined.png、两片同 id 的叶写成同一个 data/layer<id>.png：一层盖掉另一层。
  */
-export function layerIdPlan(doc: { readonly layers: readonly OraNode[] }): { readonly usable: ReadonlySet<OraNode>; readonly paths: ReadonlyMap<OraNode, string>; readonly why: ReadonlyMap<OraNode, string> } {
+export function layerIdPlan(doc: { readonly layers: readonly OraStackNode[] }, reservedPaths?: ReadonlySet<string>): { readonly usable: ReadonlySet<OraNode>; readonly paths: ReadonlyMap<OraNode, string>; readonly why: ReadonlyMap<OraNode, string> } {
   const usable = new Set<OraNode>(), paths = new Map<OraNode, string>(), why = new Map<OraNode, string>(), seen = new Set<number>();
-  let k = 0;
-  const walk = (ns: readonly OraNode[]): void => {
+  // 被占着的路径（第 2 刀）：这份画里读不了的节点指着的文件 + 调用方给的（zip 里没人认领的 entry）。它们原路径原样带着，
+  //   图层的像素文件不许写到同一个路径上——撞上了就改用 data/layer-<第几个>.png 那一种名字（id 照写，只是文件名不照 id）。
+  const reserved = new Set<string>(reservedPaths ?? []);
+  const collectReserved = (ns: readonly OraStackNode[]): void => {
     for (const n of ns) {
+      if (isOraUnreadable(n)) for (const f of n.unreadable.files) reserved.add(f.path);
+      else if (n.isGroup) collectReserved(n.children || []);
+    }
+  };
+  collectReserved(doc.layers);
+  let k = 0;
+  const walk = (ns: readonly OraStackNode[]): void => {
+    for (const n of ns) {
+      if (isOraUnreadable(n)) continue;   // 整个元素原样写回，不归这张表管
       const ok = usableLayerId(n.id) && !seen.has(n.id);
       if (ok) { usable.add(n); seen.add(n.id as number); }
       else why.set(n, usableLayerId(n.id) ? `duplicate id ${n.id} (an earlier layer already has it)` : `no usable id (${String(n.id)})`);
-      if (n.isGroup) walk(n.children || []);
-      else paths.set(n, ok ? `data/layer${n.id}.png` : `data/layer-${k++}.png`);
+      if (n.isGroup) { walk(n.children || []); continue; }
+      let p: string | null = ok ? `data/layer${n.id}.png` : null;
+      while (p === null || reserved.has(p)) p = `data/layer-${k++}.png`;
+      paths.set(n, p);
     }
   };
   walk(doc.layers);
@@ -225,8 +254,9 @@ function leafPathOrThrow(ctx: XmlCtx, node: OraNode): string {
 }
 /** 写 stack.xml 时的上下文：哪些节点的 id 可用、每个叶的像素文件路径 + 报一句的口。 */
 interface XmlCtx { readonly plan: ReturnType<typeof layerIdPlan>; readonly warn?: (msg: string) => void }
-function nodeToXml(node: OraNode, doc: OraDoc, indent: number, ctx: XmlCtx): string {
+function nodeToXml(node: OraStackNode, doc: OraDoc, indent: number, ctx: XmlCtx): string {
   const pad = "  ".repeat(indent);
+  if (isOraUnreadable(node)) return `${pad}${node.unreadable.xml}`;   // 读不了的节点：整个元素原样写回这个位置
   // 没有可用的 id（调用的人没给 / 给了 NaN）：不写 weebpaint:id（绝不写出 "undefined" / "NaN"：读回来是 NaN、画板的当前图层跟着坏，CatsUp v0.19.60 及以前就这样写出过）、
   //   读的时候自动编号；经 warn 报一句是哪一层。不抛：这是存盘的路，抛 = 这次存不上；不写这个属性 = 一份合法的 ora，读回来自己好（统筹 11-12）。
   //   「选中」「参考」两个标记只认可用的 id（以前 activeId === node.id 两边都是 undefined 也算选中）。重复的 id 也算不可用（layerIdPlan）。
@@ -279,8 +309,8 @@ function nodeToXml(node: OraNode, doc: OraDoc, indent: number, ctx: XmlCtx): str
   return `${pad}<layer ${attrs.join(" ")}>\n${kids.map((k) => `${pad}  ${k}`).join("\n")}\n${pad}</layer>`;
 }
 
-export function buildStackXml(doc: OraDoc, wroteWithVersion = "", warn?: (msg: string) => void): string {
-  const ctx: XmlCtx = { plan: layerIdPlan(doc), ...(warn ? { warn } : {}) };
+export function buildStackXml(doc: OraDoc, wroteWithVersion = "", warn?: (msg: string) => void, reservedPaths?: ReadonlySet<string>): string {
+  const ctx: XmlCtx = { plan: layerIdPlan(doc, reservedPaths), ...(warn ? { warn } : {}) };
   // OpenRaster spec：layer 顺序 = top first（top of stack 在 XML 前）。
   // doc.layers[0] 是 bottom，所以同级倒序输出（递归在 nodeToXml 内）。
   const nodes: string[] = [];
@@ -326,16 +356,47 @@ function wpAttr(el: Element, name: string): string | null {
 //   off = 外面的图层组的 x / y 加起来（组的 x / y 读的时候加到组里每个图层的位置上，组自己不存位移、写的时候不写）。
 //   groupNs = 外面的图层组上声明的前缀（见 collectCarried）。
 const intAttr = (el: Element, name: string): number => { const n = parseInt(el.getAttribute(name) || "0", 10); return Number.isFinite(n) ? n : 0; };
-function parseNode(el: Element, off: { x: number; y: number }, groupNs: ReadonlyMap<string, string>): ParsedNode {
+/** 只认安全范围里的非负整数（纯数字）；别的 = 当没有（见 parseNode 里 id 的注释）。 */
+const parseIdAttr = (idAttr: string | null): number | null => idAttr != null && /^\d+$/.test(idAttr) && Number.isSafeInteger(Number(idAttr)) ? Number(idAttr) : null;
+/**
+ * 一个读不了的元素 → 整个元素的 XML 文字 + 给界面显示的两个词。
+ *   外面的图层组上声明的前缀，元素里用到了、自己又没声明的：把声明补到这个元素上（和袋子同一个理由：组被解开、被烤成一张图层之后它不在那个组里了）。
+ *   外面的图层组的 x / y（off）：是 <layer> 就加到它自己的 x / y 上（和读得了的图层同一个做法：组不存位移、写的时候组不写 x / y）；
+ *   不认识的元素不动——这一版不知道它的 x / y 是什么意思（它在一个带位移的组里时，那个位移这一版带不到它身上）。
+ */
+function parseUnreadable(el: Element, why: UnreadableStackNode["why"], off: { x: number; y: number }, groupNs: ReadonlyMap<string, string>): ParsedUnreadable {
+  const isLayer = why === "layer-source-not-png";
+  const override = new Map<string, string>();
+  if (isLayer && (off.x !== 0 || off.y !== 0)) {
+    override.set("x", String(intAttr(el, "x") + off.x));
+    override.set("y", String(intAttr(el, "y") + off.y));
+  }
+  const used = new Set<string>();
+  serializeElement(el, new Set(), used);
+  const extra: AttrPair[] = [];
+  for (const p of used) { const uri = groupNs.get(p); if (uri !== undefined) extra.push([`xmlns:${p}`, uri]); }
+  return {
+    unreadable: true,
+    id: isLayer ? parseIdAttr(wpAttr(el, "id")) : null,
+    xml: serializeElement(el, new Set(), new Set(), { override, extra }),
+    why, tag: el.tagName, name: el.getAttribute("name") ?? "",
+    src: isLayer ? (el.getAttribute("src") || "") : null,
+  };
+}
+type LayerSourceReadable = (src: string) => boolean;
+function parseNode(el: Element, off: { x: number; y: number }, groupNs: ReadonlyMap<string, string>, readable: LayerSourceReadable): ParsedNode {
   const idAttr = wpAttr(el, "id");
-  const isStack = elemTag(el) === "stack";
+  const tag = elemTag(el);
+  if (tag !== "stack" && tag !== "layer") return parseUnreadable(el, "unknown-element", off, groupNs);
+  if (tag === "layer" && !readable(el.getAttribute("src") || "")) return parseUnreadable(el, "layer-source-not-png", off, groupNs);
+  const isStack = tag === "stack";
   const rawOp = el.getAttribute("composite-op") || "svg:src-over";
-  // <layer> 里面的子元素这一版一个都不读，全带着；<stack> 里面不是图层、不是组的元素归第 2 刀，这里不带。
+  // <layer> 里面的子元素这一版一个都不读，全带着；<stack> 里面不是图层、不是组的元素是读不了的节点（上面已经分出去了）。
   const carried = collectCarried(el, isStack ? KNOWN_GROUP_ATTRS : KNOWN_LAYER_ATTRS, isStack ? null : () => true, groupNs);
   const common: ParsedCommon = {
     // 只认安全范围里的非负整数（纯数字）；别的（"undefined"、"NaN"、"-1"、"1.5"、"12abc"、空）= 当没有，decode 时自动编号（2026-11-12 CatsUp 统筹批：
     //   CatsUp v0.19.60 及以前写出过 weebpaint:id="undefined"，以前 parseInt 读成 NaN，NaN ?? 自动编号接不住，画板的当前图层跟着是 NaN、一笔都画不上）
-    id: idAttr != null && /^\d+$/.test(idAttr) && Number.isSafeInteger(Number(idAttr)) ? Number(idAttr) : null,
+    id: parseIdAttr(idAttr),
     name: el.getAttribute("name") ?? "",   // 没有 name = 空（界面上显示兜底名，不写进文件）
     opacity: parseFloat(el.getAttribute("opacity") || "1"),
     visible: (el.getAttribute("visibility") || "visible") === "visible",
@@ -355,7 +416,7 @@ function parseNode(el: Element, off: { x: number; y: number }, groupNs: Readonly
       : (isolation === "isolate" ? "source-over" : "pass-through");
     const ns = new Map(groupNs);
     for (const [k, v] of attrPairs(el)) if (k.startsWith("xmlns:")) ns.set(k.slice(6), v);
-    return { ...common, mode, isGroup: true, children: parseChildren(el, { x: off.x + intAttr(el, "x"), y: off.y + intAttr(el, "y") }, ns) };
+    return { ...common, mode, isGroup: true, children: parseChildren(el, { x: off.x + intAttr(el, "x"), y: off.y + intAttr(el, "y") }, ns, readable) };
   }
   return {
     ...common,
@@ -369,16 +430,15 @@ function parseNode(el: Element, off: { x: number; y: number }, groupNs: Readonly
 }
 // 一个 stack 的直接子节点 → bottom-first spec 数组。
 //   XML 是 top-first（spec 顺序），doc 内部 [0]=bottom，所以 reverse。
-function parseChildren(stackEl: Element, off: { x: number; y: number }, groupNs: ReadonlyMap<string, string>): ParsedNode[] {
-  const kids = [...stackEl.children].filter((c) => {
-    const t = elemTag(c);
-    return t === "layer" || t === "stack";
-  });
+//   每个子元素都占一个位置：<layer>、<stack>，和这一版不认识的元素（读不了的节点）。
+function parseChildren(stackEl: Element, off: { x: number; y: number }, groupNs: ReadonlyMap<string, string>, readable: LayerSourceReadable): ParsedNode[] {
+  const kids = [...stackEl.children];
   kids.reverse();
-  return kids.map((k) => parseNode(k, off, groupNs));
+  return kids.map((k) => parseNode(k, off, groupNs, readable));
 }
 
-export function parseStackXml(xmlText: string): {
+/** opts.layerSourceReadable：<layer> 的 src 指的文件这一版读不读得了（调用方看 zip 里那个文件的开头）；答「读不了」的 <layer> 成为读不了的节点。不给 = 都当读得了。 */
+export function parseStackXml(xmlText: string, opts: { layerSourceReadable?: LayerSourceReadable } = {}): {
   w: number; h: number; nodes: ParsedNode[]; wroteWith: string | null; formatVersion: number; formatStamp: Stamp;
   /** <image> 的 xres / yres 原文；文件里没有 = null。 */
   xres: string | null; yres: string | null;
@@ -397,7 +457,7 @@ export function parseStackXml(xmlText: string): {
   // 根 <stack> 的 x / y 这一版不读、整个带着（和它别的属性一起），不加到图层上。
   const imageKids = [...image.children];
   const rootStack = imageKids.find((c) => elemTag(c) === "stack");
-  const nodes = rootStack ? parseChildren(rootStack, { x: 0, y: 0 }, new Map()) : [];
+  const nodes = rootStack ? parseChildren(rootStack, { x: 0, y: 0 }, new Map(), opts.layerSourceReadable ?? (() => true)) : [];
   // <image> 下面除了根 <stack> 的子元素都带着，分成根 <stack> 之前的和之后的（没有根 <stack> = 都算之后的）。
   const rootAt = rootStack ? imageKids.indexOf(rootStack) : -1;
   const noNs: ReadonlyMap<string, string> = new Map();

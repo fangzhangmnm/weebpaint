@@ -242,3 +242,26 @@
 - 测试用的 XML 垫片 `test/xml-shim.mjs` 多了三样：`attributes`、`childNodes`（元素和文字）、数字字符引用。内核读 `stack.xml` 现在要这几样 DOM 接口（浏览器的 `DOMParser` 本来就有）。**给三维的**：收内核时垫片一起收（它在内核测试的 helpers 名单里）。
 - 没碰：号（还是 3.0.0）、`session-state` 的第二层、`migrate.ts` 头和本仓 `CLAUDE.md`「持久化立宪」里「同 major 内不准往 stack.xml 加东西」那几句（都在第 5 刀）。大局图里这一刀讲的几处本来就是实线框，没改图。
 - `<stack>` 里面既不是 `<layer>` 也不是 `<stack>` 的元素（包括根 `<stack>` 里的）这一刀之后还是丢，第 2 刀接。
+
+## 第 2 刀做出来的样子
+
+> 2026-12-15 Claude Fable 5.2 · 同一个 worktree（分支 `ora4`，接在第 1 刀 `ba9ee446` 后面）· 没推开发版、没升版本号
+
+- 跑了：`npm test` 全套 1879 过、1 红（还是总账 lint 那一条指针，worktree 里路径找不到）；内核那一组 682 全过、泄漏 0；`tsc --noEmit` 过；GL smoke 过。真 app 无头（临时探针，不进仓）：打开一份带两个读不了的节点和一个 `extra/unknown.bin` 的画 → 面板里两行、提示一句、画面只有读得了的两层 → 删一行、撤销回来 → 存出来解开看，两个元素在原位置、`data/x.svg` 和 `extra/unknown.bin` 在、缩略图是最后一个；页面零报错。`api/` 没重打（合回 main 时打）。
+- 数据：图层栈里多了第三种节点「读不了的节点」，不是图层、不是组——`{ id, unreadable: { xml, why, tag, name, files } }`（`UnreadableStackNode`，在 `layer-tree.ts`）。`TreeJson`、`PaintingData`、编码器的 `EncodeDoc`、写 `stack.xml` 的 `OraDoc` 四处同形；判别 = `"unreadable" in n`，先于 `"children" in n`。
+- 和第四节写的不一样、或者第四节没写到的（都是 Claude Fable 5.2 定的，user 没逐条批）：
+  1. **合成那一头没改（`doc-render.ts` 没动）**：`PaintingView.layers` 和组的 `children` 只放这一版读得了的图层和组，合成、画笔、导出图、PSD 都走它们，所以读不了的节点不参与合成、画不上去。要看整个图层栈走新的 `stackNodes` / 组的 `stackChildren`（图层面板、同级位置的计算用）。`locateNode` 的 `index` 改成整个图层栈里的位置，多返回 `siblings`。
+  2. **「原样」是 XML 内容一样，不是字节一样**（和第 1 刀同一个做法）。读不了的 `<layer>` 在带 `x` / `y` 的组里：组的位移加到它自己的 `x` / `y` 上（和读得了的图层一样，因为组写回去不写 `x` / `y`）；不认识的元素不动——它在带位移的组里时，那个位移带不到它身上。组上声明的前缀，元素用到了、自己没声明的，补到元素自己身上。
+  3. **内存里的 id**：读不了的 `<layer>` 用它自己的 `weebpaint:id`（和别的节点同一套认领的规矩）；不认识的元素发一个新的。元素的原文里的 `weebpaint:id`、`weebpaint:active` 不改；当前图层永远不会是读不了的节点。
+  4. **它指着的文件**：读不了的 `<layer>` 的 `src` 那个文件跟着节点走（删节点一起没、撤销一起回来）。不认识的元素这一版不知道它指着什么，它的文件算没人认领的 entry，跟着文件走——删了那个节点，文件还在。
+  5. **各个动作碰到它**：改属性、当当前图层、复制、挪它自己 = 拒绝，不占撤销的步。别的节点可以越过它。正下方是它的图层不能向下合并。复制一个组：组里读不了的节点不进副本（这一版不知道它里面有什么，不造第二份）。解组：提出来。组烤成一张图层：它不烤、不丢，放在新图层上面。删组：一起删（人点的，能撤销）。
+  6. **没人认领的 entry 现在包括旧轨 `webpaint/state.json` 和老布局搬动之后剩下的文件**：以前存一次就没了，现在一直带着。
+  7. **路径撞上**：没人认领的 entry、读不了的节点指着的文件占着的路径，图层的像素文件绕开（改用 `data/layer-<第几个>.png`，`weebpaint:id` 照写）。调用方交回来的 entry 撞上写端自己的名字（`stack.xml`、两张预览图、`.weebpaint/` 下认识的三个、参考目录）= 抛。
+  8. **根上一个读得了的节点都没有**（只有读不了的）：补一张空图层在最上面。这是原来「完全空的 .ora 给一个默认层」那条防御放宽了一点。
+  9. **打开时那一句**：info 级、不自己收（`ss.docUnreadableLayers`，四种语言）；解码的结果多 `_unreadableNodes`。面板那一行：虚线框、斜体「〔名字 ·〕这个版本读不了」、一个垃圾桶钮（标 `data-op="content"`，锁着时点不动）。
+  10. 导出 `.ora` 那条路（`exporters.ts`）改成从冻结快照编码（`PaintingView.exportData()`），不再把视图直接交给编码器——视图的 `layers` 里没有读不了的节点。
+- 无头后端的接口多两个：`unreadableNodes()`（id、在图层栈里的位置、哪一种、元素名、名字、文件多大）、`unreadableRemove(id)`；`layerTree()` 照旧只有读得了的。
+- 测试：新文件 `test/format-ora-unreadable.test.mjs`（15 条，进了内核名单）。「PNG 签名对、解不开」那一条在全套里只断言「没有被当成读不了的图层读成功」：全套里别的测试装过壳的 PNG 解码回退，模拟的浏览器里它不回来。
+- **给三维的**：收内核时，图层页要画的行从 `unreadableNodes()` 拿（它带位置）；`sidecar.extraEntries` 现在是 zip 里所有没人认领的 entry，照旧整份递回 `encodeOra`；自己走 `PaintingData` 的代码要先判 `"unreadable" in n`。
+- 没碰：号（还是 3.0.0）、本仓 `CLAUDE.md`「持久化立宪」里「`.weebpaint/` 下未知 entry 原样写回」那一句（第 5 刀改字时一起）。大局图里这一刀讲的几处本来就是实线框，对过一遍，没改图。
+- worktree 里手动把主文件夹的 `tools/esbuild` 链了进来（它不进仓，没有它 GL smoke 和打包起不来）；没提交。

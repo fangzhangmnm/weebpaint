@@ -77,7 +77,7 @@ export function normalizeLayout(input: EntryMap): NormalizedLayout {
       migrated.push(`${legacy} → ${dest} + ${REFERENCES_MANIFEST}`);
     }
   }
-  // 两张旧单张同时存在（理论上不会）：剩下那张没人认领，原样留在表里，写端不会写它——等于自然清掉。
+  // 两张旧单张同时存在（理论上不会）：剩下那张没人认领，原样留在表里；2026-12-15 起（ORA 4 工单第 2 刀）没人认领的 entry 原路径原样带着，它跟着文件走。
 
   return { files, migrated };
 }

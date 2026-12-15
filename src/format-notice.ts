@@ -10,7 +10,7 @@
 // edited by Claude Opus 5.5 2026-10-21（F-69：加 part-too-new 一类）
 import { note as diagNote } from "./diag-log.ts";
 
-export type FormatNoticeKind = "newer-minor" | "part-too-new" | "newer-app" | "unknown-blend";
+export type FormatNoticeKind = "newer-minor" | "part-too-new" | "newer-app" | "unknown-blend" | "unreadable-layers";
 let _sink: ((kind: FormatNoticeKind, msg: string, part: string) => void) | null = null;
 let _message: (kind: FormatNoticeKind, part: string) => string = () => "";
 const _said = new Set<string>();   // `${kind}:${part}`——part-too-new 按部位分句（desk 说设置、references 说参考），各说一次
@@ -39,6 +39,11 @@ export function noteNewerApp(writer: string, app: string): void {
 export function noteUnknownBlendModes(ops: readonly string[]): void {
   diagNote("format", `layers use blend modes this app does not know (${ops.join(", ")}): composited as normal, original composite-op carried back on save`);
   say("unknown-blend");
+}
+/** 这张画的图层栈里有这一版读不了的节点（ORA 4 工单第 2 刀）：不显示、不参与合成，整个元素和它指着的文件原样带着存回。这张画第一次 = 说一句（part = 个数）。 */
+export function noteUnreadableLayers(nodes: readonly { why: string; tag: string; name: string }[]): void {
+  diagNote("format", `${nodes.length} node(s) in the layer stack this app cannot read (${nodes.map((n) => `${n.tag}${n.name ? ` "${n.name}"` : ""}: ${n.why}`).join("; ")}): not composited, carried back as-is on save`);
+  say("unreadable-layers", String(nodes.length));
 }
 /** 某个子结构的 major 比本版新（desk / 录像 / 参考清单）：那部分按默认显示、原字节带着存回。这张画第一次 = 说一句。 */
 export function noteTooNewPart(part: string, fileStamp: string, appStamp: string): void {

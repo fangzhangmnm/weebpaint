@@ -2528,3 +2528,8 @@ body[data-edit-locked]:not([data-mode="gallery"]) .left-sidebar { opacity: .5; }
    控件自己标 data-op；view（不碰画）和「看法」（src/edit-lock-table.ts 的 LOOK_OPS：layerVisible / selection）不淡，其余都淡。
    :not() 里的这几个词要和那张表对齐（test/edit-lock-guard.test.mjs 钉）。当前图层的名字（点它 = 改名）拦但不淡——名字是给人看的。 */
 body[data-edit-locked]:not([data-mode="gallery"]) [data-op]:not([data-op="view"], [data-op="layerVisible"], [data-op="selection"], .layer-name) { opacity: .5; }
+
+/* 读不了的节点那一行（ORA 4 工单第 2 刀）：占着图层栈里的一个位置；不能选，所以没有手型、没有悬停底色。 */
+.layer-unreadable-row { cursor: default; border-style: dashed; border-color: color-mix(in srgb, var(--ink) 22%, transparent); }
+.layer-unreadable-row:hover { background: transparent; }
+.layer-unreadable-name { flex: 1; min-width: 0; opacity: 0.6; font-style: italic; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -43,7 +43,13 @@ export const RACK_SHEET_TEMPLATE = `
     `;
 export const LAYERS_PANEL_TEMPLATE = `
     <template v-for="r in rows" :key="r.layer.id">
-      <LayerRow
+      <!-- 读不了的节点（ORA 4 工单第 2 刀）：占着图层栈里的一个位置；只有一行字和一个删除钮，不能选、不能拖。删除 = 内容（锁着时不能点）。 -->
+      <div v-if="r.unreadable" class="layer-row layer-unreadable-row" :class="{ 'layer-nested': r.depth > 0 }"
+        :style="{ marginLeft: (6 + r.depth * 9) + 'px' }" :data-layer-id="String(r.layer.id)" :title="L.unreadableTip">
+        <span class="layer-name layer-unreadable-name">{{ r.unreadable.label }}</span>
+        <button type="button" class="layer-tools-btn" data-op="content" :title="L.delUnreadable" @click.stop="delUnreadable(r.layer.id)"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#trash-can"/></svg></button>
+      </div>
+      <LayerRow v-else
         :layer="r.layer"
         :depth="r.depth"
         :is-group="r.isGroup"

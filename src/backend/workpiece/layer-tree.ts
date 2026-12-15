@@ -50,7 +50,28 @@ export interface TreeGroup extends NodeCarried {
   id: number; name: string; visible: boolean; opacity: number; mode: string;
   clippingMask: boolean; children: TreeNode[];
 }
-export type TreeNode = TreeLeaf | TreeGroup;
+/**
+ * 读不了的节点带着的（ORA 4 工单第 2 刀，2026-12-15）：图层栈里占着一个位置、这一版读不了的东西。两种：
+ *   "layer-source-not-png" = <layer> 的 src 指的文件开头不是 PNG 的签名；
+ *   "unknown-element"      = <stack> 里面既不是 <layer> 也不是 <stack> 的元素。
+ * 整个元素原样收着、写回原来的位置；它指着的文件原样带着。值不可变，节点之间可以共用同一个。
+ */
+export interface UnreadableStackNode {
+  /** 整个元素（连同它里面的）的 XML 文字。 */
+  readonly xml: string;
+  readonly why: "layer-source-not-png" | "unknown-element";
+  /** 元素名（文件里的写法，带前缀）和它的 name 属性（没有 = 空）。只给界面显示用，写文件不看它们。 */
+  readonly tag: string;
+  readonly name: string;
+  /** 它指着的文件（<layer> 的 src）。不认识的元素这一版不知道它指着什么 = 空：那些文件在 zip 里是没人认领的 entry，跟着文件走、不跟着节点走。 */
+  readonly files: readonly { readonly path: string; readonly bytes: Uint8Array }[];
+}
+/**
+ * 读不了的节点：不是图层、不是组。没有像素、没有属性，不参与合成，不能当当前图层，不能改、不能复制、自己不能挪；
+ * 别的节点可以挪到它上面或下面；能删（removeUnreadable，进撤销）。组被删、被解开、被烤成一张图层时它的去向写在各个 verb 上。
+ */
+export interface TreeUnreadable { id: number; unreadable: UnreadableStackNode }
+export type TreeNode = TreeLeaf | TreeGroup | TreeUnreadable;
 export interface TreeJson {
   nodes: TreeNode[];                 // index 0 = 最底层（沿 v1 约定）
   activeId: number | null;
@@ -66,6 +87,8 @@ export interface TreeJson {
   stackXmlCarried?: StackXmlCarried;
 }
 export const isGroupNode = (n: TreeNode): n is TreeGroup => "children" in n;
+export const isUnreadableNode = (n: TreeNode): n is TreeUnreadable => "unreadable" in n;
+export const isLeafNode = (n: TreeNode): n is TreeLeaf => "pixelsRef" in n;
 
 /** 树路径（各级 children index，index 0 = 该级最底）的**栈序**比较：<0 = a 在 b 下方。
  *  字典序即栈序：先比同级 index，前缀相同则更浅的在下（祖先组的"位置"= 它整段的底）。
@@ -113,15 +136,15 @@ export class LayerTree implements CollectorComponent {
   }
   leafById(id: number | null): TreeLeaf | null {
     const n = this.nodeById(id);
-    return n && !isGroupNode(n) ? n : null;
+    return n && isLeafNode(n) ? n : null;
   }
   countLeaves(): number {
     let c = 0;
-    this._eachNode(this._json.nodes, (n) => { if (!isGroupNode(n)) c++; });
+    this._eachNode(this._json.nodes, (n) => { if (isLeafNode(n)) c++; });
     return c;
   }
   eachLeaf(cb: (leaf: TreeLeaf) => void): void {
-    this._eachNode(this._json.nodes, (n) => { if (!isGroupNode(n)) cb(n); });
+    this._eachNode(this._json.nodes, (n) => { if (isLeafNode(n)) cb(n); });
   }
 
   // ── verbs（token 开着才合法；边界行为写进名字）──
@@ -185,7 +208,8 @@ export class LayerTree implements CollectorComponent {
 
   /** 把组烤成单叶**同位替换**（#25 collapse）：新叶继承组的 visible/opacity/mode/clippingMask
    *  （合成字节已把子树烤平 → 视觉不变）；merged=null = 空组 → 空叶。active = 新叶。
-   *  组 children 的 tileset 随旧根进 record，驱逐才释放。 */
+   *  组 children 的 tileset 随旧根进 record，驱逐才释放。
+   *  组里读不了的节点（不管多深）不烤、不丢：按原来的上下先后放在新叶的上面。 */
   collapseGroupToLeaf(id: number, merged: { bytes: Uint8ClampedArray; rect: Rect } | null): TreeLeaf | null {
     const g0 = this.nodeById(id);
     if (!g0 || !isGroupNode(g0)) return null;
@@ -203,7 +227,9 @@ export class LayerTree implements CollectorComponent {
       clippingMask: g.clippingMask, lockAlpha: false, pixelsRef: ref,
       ...(g.unknownCompositeOp !== undefined ? { unknownCompositeOp: g.unknownCompositeOp } : {}),   // mode 是继承的，不认识的原文跟着
     };
-    loc.parentArr.splice(loc.index, 1, leaf);
+    const kept: TreeUnreadable[] = [];
+    this._eachNode(g.children, (n) => { if (isUnreadableNode(n)) kept.push(n); });
+    loc.parentArr.splice(loc.index, 1, leaf, ...kept);
     next.activeId = nid;
     if (next.referenceLayerId !== null && !this._contains(next.nodes, next.referenceLayerId)) next.referenceLayerId = null;
     this._swapRoot(next);
@@ -255,19 +281,20 @@ export class LayerTree implements CollectorComponent {
   /** 复制节点（叶或组，props 原样）：叶像素 = duplicateTileset 句柄共享零拷贝；组 = 递归深拷
    *  （每个后代叶各拿新 ref、所有节点发新 id）。插到源上方，active = 副本根。
    *  null = 叶数预算超 maxLeaves（现叶数+待复制子树叶数）/源不在/像素缺失。
-   *  referenceLayerId 是 doc 级字段不在节点上——复制含参考层的组不改它（副本不会成为参考层）。 */
+   *  referenceLayerId 是 doc 级字段不在节点上——复制含参考层的组不改它（副本不会成为参考层）。
+   *  读不了的节点不能复制（null）；复制一个组，组里读不了的节点不进副本（这一版不知道它里面有什么，不替它造第二份）。 */
   duplicateNode(id: number): TreeNode | null {
     const src = this.nodeById(id);
-    if (!src) return null;
+    if (!src || isUnreadableNode(src)) return null;
     let addLeaves = 0;
-    this._eachNode([src], (n) => { if (!isGroupNode(n)) addLeaves++; });
+    this._eachNode([src], (n) => { if (isLeafNode(n)) addLeaves++; });
     if (this.countLeaves() + addLeaves > this._maxLeaves()) return null;
     // 深拷先攒 refs；任一叶 duplicateTileset 失败 → 整体放弃并释放已拿的 ref（防半成品泄漏）。
     const refs: number[] = [];
-    const copy = (n: TreeNode): TreeNode | null => {
+    const copy = (n: TreeLeaf | TreeGroup): TreeNode | null => {
       if (isGroupNode(n)) {
         const children: TreeNode[] = [];
-        for (const c of n.children) { const k = copy(c); if (!k) return null; children.push(k); }
+        for (const c of n.children) { if (isUnreadableNode(c)) continue; const k = copy(c); if (!k) return null; children.push(k); }
         return { ...n, id: this._nextId++, children };
       }
       const ref = this._tiles.duplicateTileset(n.pixelsRef);
@@ -299,7 +326,18 @@ export class LayerTree implements CollectorComponent {
     return true;
   }
 
-  /** 删组连带 children；删空补一叶。 */
+  /** 删掉一个读不了的节点（整个元素和它指着的文件一起；旧根进 record，撤销回来字节一样）。不是读不了的节点 → false。 */
+  removeUnreadable(id: number): boolean {
+    const n = this.nodeById(id);
+    if (!n || !isUnreadableNode(n)) return false;
+    const next = this._clone(this._json);
+    const loc = this._locate(next.nodes, id)!;
+    loc.parentArr.splice(loc.index, 1);
+    this._swapRoot(next);
+    return true;
+  }
+
+  /** 删组连带 children（组里读不了的节点一起删）；删空补一叶。 */
   removeGroupAndFillEmpty(id: number): boolean {
     const n = this.nodeById(id);
     if (!n || !isGroupNode(n)) return false;
@@ -307,7 +345,7 @@ export class LayerTree implements CollectorComponent {
     const loc = this._locate(next.nodes, id)!;
     loc.parentArr.splice(loc.index, 1);
     let leaves = 0;
-    this._eachNode(next.nodes, (x) => { if (!isGroupNode(x)) leaves++; });
+    this._eachNode(next.nodes, (x) => { if (isLeafNode(x)) leaves++; });
     if (leaves === 0) {
       const nid = this._nextId++;
       const lp = new LayerPixels(next.width, next.height);
@@ -336,9 +374,10 @@ export class LayerTree implements CollectorComponent {
     return true;
   }
 
-  /** 同级移动 delta（越界 → false 不动）。 */
+  /** 同级移动 delta（越界 → false 不动）。读不了的节点自己不挪（false）；别的节点可以越过它。 */
   moveLayer(id: number, delta: number): boolean {
-    if (!this.nodeById(id)) return false;
+    const n0 = this.nodeById(id);
+    if (!n0 || isUnreadableNode(n0)) return false;
     const next = this._clone(this._json);
     const loc = this._locate(next.nodes, id)!;
     const to = loc.index + delta;
@@ -361,7 +400,7 @@ export class LayerTree implements CollectorComponent {
     const g0 = this.nodeById(gid);
     if (!g0 || !isGroupNode(g0)) return false;
     const moving = this.nodeById(id);
-    if (!moving) return false;
+    if (!moving || isUnreadableNode(moving)) return false;   // 读不了的节点自己不挪
     if (isGroupNode(moving) && this._contains([moving], gid)) return false;   // 组不能进自己后代
     const next = this._clone(this._json);
     const loc = this._locate(next.nodes, id)!;
@@ -384,6 +423,7 @@ export class LayerTree implements CollectorComponent {
     const next = this._clone(this._json);
     const loc = this._locate(next.nodes, id);
     if (!loc || loc.parentGroup === null) return false;
+    if (isUnreadableNode(loc.parentArr[loc.index])) return false;   // 读不了的节点自己不挪
     const wasBottom = loc.index === 0;
     const [n] = loc.parentArr.splice(loc.index, 1);
     const gloc = this._locate(next.nodes, loc.parentGroup.id)!;
@@ -400,7 +440,7 @@ export class LayerTree implements CollectorComponent {
     const loc0 = this._locate(this._json.nodes, id)!;
     if (loc0.index <= 0) return false;
     const under0 = loc0.parentArr[loc0.index - 1];
-    if (isGroupNode(under0)) return false;
+    if (!isLeafNode(under0)) return false;   // 正下方是组、或者是读不了的节点
     if (under0.clippingMask && !top.clippingMask) return false;
     // 像素先写（tiles collector 收 diff；undo 倒序会先还原树再还原像素，两态里 under 都在）
     this._tiles.replaceLayer(under0.id, merged.bytes, merged.rect);
@@ -424,6 +464,7 @@ export class LayerTree implements CollectorComponent {
     let ok = false;
     this._eachNode(next.nodes, (n) => {
       if (n.id !== id) return;
+      if (isUnreadableNode(n)) return;                       // 读不了的节点没有属性
       if (prop === "lockAlpha" && isGroupNode(n)) return;   // 组无 lockAlpha
       (n as unknown as Record<string, unknown>)[prop] = value;
       if (prop === "mode") delete n.unknownCompositeOp;   // 人换了混合模式：以后写新的
@@ -445,7 +486,8 @@ export class LayerTree implements CollectorComponent {
 
   /** 唯一不记账 verb（焦点=导航）：无需令牌、不收集；换根共享 nodes（records 不受扰）。 */
   setActive(id: number): boolean {
-    if (!this.nodeById(id)) return false;
+    const n = this.nodeById(id);
+    if (!n || isUnreadableNode(n)) return false;   // 读不了的节点不能当当前图层
     this._json = { ...this._json, activeId: id };
     return true;
   }
@@ -487,10 +529,10 @@ export class LayerTree implements CollectorComponent {
   }
 
   private _acquireRoot(json: TreeJson): void {
-    this._eachNode(json.nodes, (n) => { if (!isGroupNode(n)) this._tiles.acquireTileset(n.pixelsRef); });
+    this._eachNode(json.nodes, (n) => { if (isLeafNode(n)) this._tiles.acquireTileset(n.pixelsRef); });
   }
   private _releaseRoot(json: TreeJson): void {
-    this._eachNode(json.nodes, (n) => { if (!isGroupNode(n)) this._tiles.releaseTileset(n.pixelsRef); });
+    this._eachNode(json.nodes, (n) => { if (isLeafNode(n)) this._tiles.releaseTileset(n.pixelsRef); });
   }
 
   private _eachNode(nodes: TreeNode[], cb: (n: TreeNode) => void): void {
@@ -523,7 +565,8 @@ export class LayerTree implements CollectorComponent {
   /** 删除位置的就近叶（同级下方优先，其次上方，再全树第一叶）。 */
   private _nearestLeafId(nodes: TreeNode[], loc: { parentArr: TreeNode[]; index: number }): number | null {
     const leafIn = (n: TreeNode): number | null => {
-      if (!isGroupNode(n)) return n.id;
+      if (isLeafNode(n)) return n.id;
+      if (isUnreadableNode(n)) return null;
       for (const c of n.children) { const r = leafIn(c); if (r !== null) return r; }
       return null;
     };

@@ -23,6 +23,15 @@ export interface BackendLayerNode {
   lockAlpha?: boolean;                    // 叶才有
   children?: BackendLayerNode[];          // 组才有
 }
+/** 读不了的节点（ORA 4 工单第 2 刀）：图层栈里占着一个位置、这一版读不了的东西。不在 layerTree() 里、不参与合成、不能画、不能改；能删（unreadableRemove）。
+ *  parentId / index = 它在整个图层栈里的位置（index 从下往上数，连别的读不了的节点在内；layerTree() 的先后里没有它们）。 */
+export interface BackendUnreadableNode {
+  id: number; parentId: number | null; index: number;
+  why: "layer-source-not-png" | "unknown-element";
+  tag: string; name: string;
+  /** 它指着的文件一共多少字节（不认识的元素 = 0：这一版不知道它指着什么）。 */
+  fileBytes: number;
+}
 export interface BackendDocInfo {
   // backgroundColor 已删（2026-08-10 user 拍板 ORA 对齐：doc 无纸色，透明即透明）
   width: number; height: number;
@@ -63,14 +72,15 @@ export interface WeebPaintBackendInterface {
     referenceFiles?: { path: string; bytes: Uint8Array }[];
     /** 录像两件（.weebpaint/timelapse.json + .mp4）原样写入。 */
     timelapse?: { json: string; mp4: Uint8Array } | null;
-    /** `.weebpaint/` 下本版不认识的 entry（open 的 sidecar.extraEntries），原样写回。 */
+    /** zip 里没人认领的 entry（open 的 sidecar.extraEntries；不管在哪个目录），原路径原样写回。 */
     extraEntries?: { path: string; bytes: Uint8Array }[];
   }): Promise<Uint8Array>;
   exportImage(fmt: "png" | "jpg"): Promise<Uint8Array>;   // 合成→字节；jpg 经注入编码器；GL 缺席响亮失败
 
   // ── 读面（JSON-able 投影）──
   docInfo(): BackendDocInfo;
-  layerTree(): BackendLayerNode[];        // bottom-first（与 stack.xml/decode 同序）
+  layerTree(): BackendLayerNode[];        // bottom-first（与 stack.xml/decode 同序）；只有这一版读得了的图层和组
+  unreadableNodes(): BackendUnreadableNode[];   // 读不了的节点（没有 = 空）
   isDirty(): boolean;
   markSaved(): void;
 
@@ -79,6 +89,7 @@ export interface WeebPaintBackendInterface {
   layerAdd(name?: string): BackendAddResult;
   layerDuplicate(id: number): BackendAddResult;
   layerRemove(id: number): BackendOpResult;
+  unreadableRemove(id: number): BackendOpResult;          // 删掉一个读不了的节点（一步撤销）
   layerMove(id: number, delta: number): BackendOpResult;
   layerMergeDown(id: number): BackendOpResult;            // 需合成注入（GL/软合成）；缺席响亮失败
   layerSetProp(id: number, prop: "name" | "visible" | "opacity" | "mode" | "clippingMask" | "lockAlpha", value: string | number | boolean): BackendOpResult;

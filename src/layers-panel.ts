@@ -29,7 +29,7 @@ import { toggleAdoptedPopup, closePopupMenuOf, openAdoptedPopup, type PopupMenuH
 import { mountSelectField, type SelectField, type SelectItem } from "./ui/select-field.ts";   // 2026-09-02 C6：混合模式下拉标准件（Vue 行内原生 select 退役）   // 2026-09-02 C2 浮窗深模块（z/拖缩/钳制/出血区/transient 一处）
 
 // （出血区地板常数 PANEL_MIN_TOP=60 退役 2026-09-02：iPadOS 顶部死区没有 API 可查，地板由 ui/floating-window 运行时量顶栏下缘）
-import { countViewLeaves, findViewNodeById, flattenViewLeaves, type ViewNode, type ViewLeaf, type ViewGroup } from "./backend/workpiece/painting-view.ts";
+import { countViewLeaves, findViewNodeById, flattenViewLeaves, isViewUnreadable, type ViewNode, type ViewLeaf, type StackViewNode } from "./backend/workpiece/painting-view.ts";
 import { renderNodesToCanvas, renderNodesToBytes } from "./backend/doc-render.ts";
 import { t, tLatin } from "./i18n/index.ts";
 import { docVersion, bumpDoc } from "./signals.ts";
@@ -61,6 +61,8 @@ interface LayerRowData {
   canDel: boolean; canMoveOut: boolean; moveTargets: MoveTarget[]; layer: LayerLeafSnap;
   collapsed: boolean; isRef: boolean; canDuplicate: boolean; canMergeDown: boolean;
   hasPx: boolean; childLeafCount?: number;
+  /** 这一行是读不了的节点（ORA 4 工单第 2 刀）：只有 depth、layer.id 和这里的 label 有用，别的能力位都是假。 */
+  unreadable?: { label: string };
 }
 // <LayerRow> setup 里读到的 props（其余 props 只在 template 用）。
 interface LayerRowProps { layer: LayerLeafSnap; depth: number; isGroup: boolean; expanded: boolean; menuOpen: boolean; moveTargets: MoveTarget[]; }
@@ -169,6 +171,13 @@ function _addEmptyLayer() {
     return;
   }
   if (!layers.addLayer(`${tLatin("doc.layerName")} ${_nextLayerNum()}`).ok) return;
+  _afterDocChange();
+}
+/** 删掉一个读不了的节点（人点的；一步撤销）。 */
+function _deleteUnreadable(id: number) {
+  const st = layers.removeUnreadable(id, { undoStatus: t("lp.st.restoredUnreadable"), redoStatus: t("lp.st.deletedUnreadable") });
+  if (!st.ok) return;
+  setStatus(t("lp.st.deletedUnreadable"));
   _afterDocChange();
 }
 function _deleteLayer(L: LayerNode | null) {
@@ -609,9 +618,21 @@ const LayersPanel = defineComponent({
       const allGroups: LayerNode[] = [];
       const collect = (nodes: readonly LayerNode[]) => { for (const n of nodes) if (n.isGroup) { allGroups.push(n); collect(n.children!); } };
       collect(doc.layers);
-      const walk = (nodes: readonly LayerNode[], depth: number, parentNode: LayerNode | null) => {
+      // 走的是整个图层栈（连读不了的节点在内）：同级的上下、「正下方是什么」都按这个位置算，和 LayerTree 的 verb 一致。
+      const walk = (nodes: readonly StackViewNode[], depth: number, parentNode: LayerNode | null) => {
         for (let i = nodes.length - 1; i >= 0; i--) {
           const n = nodes[i];
+          if (isViewUnreadable(n)) {
+            const u = n.unreadable;
+            out.push({
+              depth, isGroup: false, active: false, canUp: false, canDown: false, canDel: true, canMoveOut: false, moveTargets: [],
+              layer: { id: n.id, name: u.name, visible: false, opacity: 1, mode: "source-over", clippingMask: false, lockAlpha: false, isGroup: false },
+              collapsed: false, isRef: false, canDuplicate: false, canMergeDown: false, hasPx: false,
+              unreadable: { label: u.name ? `${u.name} · ${t("lp.unreadable")}` : t("lp.unreadable") },
+            });
+            continue;
+          }
+          const under = i > 0 ? nodes[i - 1] : null;
           // 该节点可移入的目标组：排除自身、自身后代（防环）、当前所在组（已在里面）。
           const moveTargets = allGroups
             .filter((g) => g.id !== n.id && g !== parentNode && !(n.isGroup && findViewNodeById(n.children, g.id)))
@@ -634,23 +655,24 @@ const LayersPanel = defineComponent({
             const childLeaves = countViewLeaves(n.children);
             // 组可复制：叶数预算（现叶数+组内叶数）不超上限（空组恒可复制——预算 +0）。
             out.push({ ...base, collapsed, isRef: false, canDuplicate: totalLeaves + childLeaves <= doc.maxLayers, canMergeDown: false, hasPx: false, childLeafCount: childLeaves });
-            if (!collapsed) walk(n.children!, depth + 1, n);
+            if (!collapsed) walk(n.stackChildren, depth + 1, n);
           } else {
             out.push({
               ...base, collapsed: false,
               isRef: doc.referenceLayerId === n.id,
               canDuplicate: totalLeaves < doc.maxLayers,
               // v258：剪裁层可向下合并（裁到基底）。禁止：下方是剪裁层而本层不是；下方是组（不能合进组）。
-              canMergeDown: i > 0 && !nodes[i - 1].isGroup && !(nodes[i - 1].clippingMask && !n.clippingMask),
+              canMergeDown: !!under && !isViewUnreadable(under) && !under.isGroup && !(under.clippingMask && !n.clippingMask),
               hasPx: n.bboxW > 0 && n.bboxH > 0,
             });
           }
         }
       };
-      walk(doc.layers, 0, null);
+      walk(doc.stackNodes, 0, null);
       return out;
     });
-    return { rows, layersUi };
+    const L = { unreadableTip: t("lp.unreadableTip"), delUnreadable: t("lp.delUnreadable") };
+    return { rows, layersUi, L, delUnreadable: _deleteUnreadable };
   },
   render: VUE_RENDER.layersPanel,
 });
@@ -747,9 +769,9 @@ function _canMergeDownActive(): boolean {
   if (!L || L.isGroup) return false;
   const loc = doc.locateNode(L.id);
   if (!loc || loc.index <= 0) return false;
-  const parent = loc.parentId == null ? doc.layers : (findViewNodeById(doc.layers, loc.parentId) as ViewGroup).children;
+  const parent = loc.siblings;
   const under = parent[loc.index - 1];
-  return !under.isGroup && !(under.clippingMask && !L.clippingMask);
+  return !isViewUnreadable(under) && !under.isGroup && !(under.clippingMask && !L.clippingMask);
 }
 
 export function initLayersPanel(ctx: AppContext) {

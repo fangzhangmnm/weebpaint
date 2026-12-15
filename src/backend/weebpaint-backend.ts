@@ -37,9 +37,9 @@ import { renderNodesToBytes, type DocCompositorBytesFn } from "./doc-render.ts";
 import { encodeDocToOra, decodeOraToPainting, paintingDataToEncodeDoc, type DecodedPainting } from "./ora.ts";
 import { FORMAT, judge, FormatTooNewError } from "./format/migrate.ts";   // 格式版本纪律：ora 的 major 比本版新 → open 拒开
 import { encodePngFromBytes, decodePngToBytes, type RgbaPlane } from "./png-codec.ts";
-import { isGroupNode, type TreeNode } from "./workpiece/layer-tree.ts";
+import { isGroupNode, isUnreadableNode, type TreeNode } from "./workpiece/layer-tree.ts";
 import type {
-  WeebPaintBackendInterface, BackendLayerNode, BackendDocInfo, BackendChangeEvent,
+  WeebPaintBackendInterface, BackendLayerNode, BackendUnreadableNode, BackendDocInfo, BackendChangeEvent,
   BackendOpResult, BackendAddResult, ResolvedBrushSnapshot, StrokeId, FilterSessionId,
 } from "./weebpaint-backend-interface.ts";
 
@@ -290,10 +290,23 @@ export class WeebPaintBackend implements WeebPaintBackendInterface {
 
   layerTree(): BackendLayerNode[] {
     this._guard();
-    const walk = (ns: readonly TreeNode[]): BackendLayerNode[] => ns.map((n) => isGroupNode(n)
-      ? { id: n.id, name: n.name, visible: n.visible, opacity: n.opacity, mode: n.mode, clippingMask: n.clippingMask, children: walk(n.children) }
-      : { id: n.id, name: n.name, visible: n.visible, opacity: n.opacity, mode: n.mode, clippingMask: n.clippingMask, lockAlpha: n.lockAlpha });
+    // 读不了的节点不在这张表里（这张表 = 这一版读得了的图层和组）；要看它们走 unreadableNodes()。
+    const walk = (ns: readonly TreeNode[]): BackendLayerNode[] => ns.flatMap((n): BackendLayerNode[] => isUnreadableNode(n) ? []
+      : isGroupNode(n)
+      ? [{ id: n.id, name: n.name, visible: n.visible, opacity: n.opacity, mode: n.mode, clippingMask: n.clippingMask, children: walk(n.children) }]
+      : [{ id: n.id, name: n.name, visible: n.visible, opacity: n.opacity, mode: n.mode, clippingMask: n.clippingMask, lockAlpha: n.lockAlpha }]);
     return walk(this._wp2.layerTree!.view().nodes);
+  }
+
+  unreadableNodes(): BackendUnreadableNode[] {
+    this._guard();
+    const out: BackendUnreadableNode[] = [];
+    const walk = (ns: readonly TreeNode[], parentId: number | null): void => ns.forEach((n, index) => {
+      if (isUnreadableNode(n)) out.push({ id: n.id, parentId, index, why: n.unreadable.why, tag: n.unreadable.tag, name: n.unreadable.name, fileBytes: n.unreadable.files.reduce((s, f) => s + f.bytes.byteLength, 0) });
+      else if (isGroupNode(n)) walk(n.children, n.id);
+    });
+    walk(this._wp2.layerTree!.view().nodes, null);
+    return out;
   }
 
   isDirty(): boolean { this._guard(); return this._wp2.isDirty(); }
@@ -312,6 +325,7 @@ export class WeebPaintBackend implements WeebPaintBackendInterface {
     return r.ok ? { ok: true, id: r.layer.id } : { ok: false, msg: r.msg };
   }
   layerRemove(id: number): BackendOpResult { this._guard(); return this._layers.removeLayer(id, ""); }
+  unreadableRemove(id: number): BackendOpResult { this._guard(); return this._layers.removeUnreadable(id); }
   layerMove(id: number, delta: number): BackendOpResult { this._guard(); return this._layers.moveLayer(id, delta); }
   layerMergeDown(id: number): BackendOpResult { this._guard(); return this._layers.mergeDown(id); }
   layerSetProp(id: number, prop: "name" | "visible" | "opacity" | "mode" | "clippingMask" | "lockAlpha", value: string | number | boolean): BackendOpResult {

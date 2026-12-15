@@ -61,6 +61,7 @@
     "test/filter-gate.test.mjs",
     "test/flat-coloring-partition.test.mjs",
     "test/format-layout.test.mjs",
+    "test/format-ora-unreadable.test.mjs",
     "test/format-stack-xml-unknown.test.mjs",
     "test/frame-demand.test.mjs",
     "test/full-mock-multiplayer.test.mjs",

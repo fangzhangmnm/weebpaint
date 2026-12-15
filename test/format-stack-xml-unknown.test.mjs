@@ -1,6 +1,6 @@
 // stack.xml 上这一版不读的属性 / 子元素：读 → 写之后还在，而且在原来的元素上 / 原来的父元素里（ORA 4 工单第 1 刀，2026-12-15，Claude Fable 5.2）。
 //   2026-10-21 到 2026-12-15 这里钉的是「丢」（那时没有袋子，靠 session-state「较新 app 写的画 → 覆盖前确认」那一层兜）。
-//   <stack> 里面既不是 <layer> 也不是 <stack> 的元素占着图层栈里的一个位置，归工单第 2 刀，这里不测。
+//   <stack> 里面既不是 <layer> 也不是 <stack> 的元素占着图层栈里的一个位置（读不了的节点，工单第 2 刀）：测试在 test/format-ora-unreadable.test.mjs。
 import { describe, it, assert, eq } from "./runner.mjs";
 import { installDomParserShim } from "./xml-shim.mjs";
 import "./kernel-shim.mjs";   // 内核测试：zip.js 由它挂
