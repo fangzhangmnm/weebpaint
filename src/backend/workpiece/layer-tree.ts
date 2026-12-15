@@ -18,6 +18,7 @@ import type { RecordData } from "./undo-stack.ts";
 import type { Workpiece, CollectorComponent } from "./workpiece.ts";
 import type { LayerTiles, Rect } from "./layer-tiles.ts";
 import { LayerPixels } from "../tiles/tile-layer.ts";
+import { newGuid } from "../../common/guid.ts";
 
 /** stack.xml 里这一版不读的属性和子元素，原样带着（ORA 4 工单第 1 刀，2026-12-15）。值不可变：读进来之后谁都不改它，节点之间可以共用同一个。 */
 export interface CarriedXml {
@@ -42,11 +43,19 @@ export interface StackXmlCarried {
  *   unknownCompositeOp = 这一版不认识的 composite-op 的原文（这时 mode 是 "source-over"，合成当正常）。mode 被写过（setLayerProp、向下合并）就拿掉。
  */
 interface NodeCarried { carried?: CarriedXml; unknownCompositeOp?: string }
-export interface TreeLeaf extends NodeCarried {
+/**
+ * 节点的身份（ORA 4 工单第 3 刀，2026-12-15）：
+ *   guid = 文件里的身份（common/guid.ts 的写法）。铸出来就不变：改名、移动、改属性、改像素都不变；向下合并留下的那个节点不变；撤销回来的节点还是原来的（它在根快照里）。
+ *     发新的：新建、复制出来的每一个节点（组的副本里每个后代也是）、按颜色拆分出来的每一张、组烤成的那一张图层、删组删空之后补的那一张。
+ *     一棵树里互不重复（装载的时候保证：PaintingWorkpiece.load）。
+ *   id = 内存里的句柄（整数），不进文件；同一份文件两次打开，同一个节点的 id 可以不一样。
+ */
+interface NodeIdentity { id: number; guid: string }
+export interface TreeLeaf extends NodeCarried, NodeIdentity {
   id: number; name: string; visible: boolean; opacity: number; mode: string;
   clippingMask: boolean; lockAlpha: boolean; pixelsRef: number;
 }
-export interface TreeGroup extends NodeCarried {
+export interface TreeGroup extends NodeCarried, NodeIdentity {
   id: number; name: string; visible: boolean; opacity: number; mode: string;
   clippingMask: boolean; children: TreeNode[];
 }
@@ -70,7 +79,7 @@ export interface UnreadableStackNode {
  * 读不了的节点：不是图层、不是组。没有像素、没有属性，不参与合成，不能当当前图层，不能改、不能复制、自己不能挪；
  * 别的节点可以挪到它上面或下面；能删（removeUnreadable，进撤销）。组被删、被解开、被烤成一张图层时它的去向写在各个 verb 上。
  */
-export interface TreeUnreadable { id: number; unreadable: UnreadableStackNode }
+export interface TreeUnreadable extends NodeIdentity { unreadable: UnreadableStackNode }
 export type TreeNode = TreeLeaf | TreeGroup | TreeUnreadable;
 export interface TreeJson {
   nodes: TreeNode[];                 // index 0 = 最底层（沿 v1 约定）
@@ -134,6 +143,12 @@ export class LayerTree implements CollectorComponent {
     this._eachNode(this._json.nodes, (n) => { if (n.id === id) f = n; });
     return f;
   }
+  /** 按 GUID 找节点（图层、图层组、读不了的节点都算）。 */
+  nodeByGuid(guid: string): TreeNode | null {
+    let f: TreeNode | null = null;
+    this._eachNode(this._json.nodes, (n) => { if (n.guid === guid) f = n; });
+    return f;
+  }
   leafById(id: number | null): TreeLeaf | null {
     const n = this.nodeById(id);
     return n && isLeafNode(n) ? n : null;
@@ -156,7 +171,7 @@ export class LayerTree implements CollectorComponent {
     const lp = new LayerPixels(this._json.width, this._json.height);
     const ref = this._tiles.createTileset(lp);
     const leaf: TreeLeaf = {
-      id, name: name ?? `Layer ${id}`, visible: true, opacity: 1, mode: "source-over",
+      id, guid: newGuid(), name: name ?? `Layer ${id}`, visible: true, opacity: 1, mode: "source-over",
       clippingMask: false, lockAlpha: false, pixelsRef: ref,
     };
     const next = this._clone(this._json);
@@ -177,7 +192,7 @@ export class LayerTree implements CollectorComponent {
    *  或建完走 moveIntoGroup 移进去（PS 的 New Group 也是同级，不塞进选中的组）。 */
   addGroup(name?: string): TreeGroup | null {
     const id = this._nextId++;
-    const g: TreeGroup = { id, name: name ?? `Group ${id}`, visible: true, opacity: 1, mode: "source-over", clippingMask: false, children: [] };
+    const g: TreeGroup = { id, guid: newGuid(), name: name ?? `Group ${id}`, visible: true, opacity: 1, mode: "source-over", clippingMask: false, children: [] };
     const next = this._clone(this._json);
     const loc = this._locate(next.nodes, next.activeId);
     if (loc) loc.parentArr.splice(loc.index + 1, 0, g);
@@ -195,7 +210,7 @@ export class LayerTree implements CollectorComponent {
     const lp = new LayerPixels(this._json.width, this._json.height);
     const ref = this._tiles.createTileset(lp);
     const leaf: TreeLeaf = {
-      id, name: name ?? `Layer ${id}`, visible: true, opacity: 1, mode: "source-over",
+      id, guid: newGuid(), name: name ?? `Layer ${id}`, visible: true, opacity: 1, mode: "source-over",
       clippingMask: false, lockAlpha: false, pixelsRef: ref,
     };
     const next = this._clone(this._json);
@@ -209,6 +224,7 @@ export class LayerTree implements CollectorComponent {
   /** 把组烤成单叶**同位替换**（#25 collapse）：新叶继承组的 visible/opacity/mode/clippingMask
    *  （合成字节已把子树烤平 → 视觉不变）；merged=null = 空组 → 空叶。active = 新叶。
    *  组 children 的 tileset 随旧根进 record，驱逐才释放。
+   *  新叶是一个新节点：发新的 GUID（组的 GUID 随组一起没；撤销回来的组还是原来的）。
    *  组里读不了的节点（不管多深）不烤、不丢：按原来的上下先后放在新叶的上面。 */
   collapseGroupToLeaf(id: number, merged: { bytes: Uint8ClampedArray; rect: Rect } | null): TreeLeaf | null {
     const g0 = this.nodeById(id);
@@ -223,7 +239,7 @@ export class LayerTree implements CollectorComponent {
     const loc = this._locate(next.nodes, id)!;
     const g = loc.parentArr[loc.index] as TreeGroup;
     const leaf: TreeLeaf = {
-      id: nid, name: g.name, visible: g.visible, opacity: g.opacity, mode: g.mode,
+      id: nid, guid: newGuid(), name: g.name, visible: g.visible, opacity: g.opacity, mode: g.mode,
       clippingMask: g.clippingMask, lockAlpha: false, pixelsRef: ref,
       ...(g.unknownCompositeOp !== undefined ? { unknownCompositeOp: g.unknownCompositeOp } : {}),   // mode 是继承的，不认识的原文跟着
     };
@@ -238,7 +254,8 @@ export class LayerTree implements CollectorComponent {
   }
 
   /** 按颜色拆分（v0.7.9 explode）：叶同位替换成 n 张新叶（parts[0] 最底），props 全继承
-   *  （分片互斥 → 逐像素等价，视觉不变）。active = 最上分片。null = 非叶/超 maxLeaves。 */
+   *  （分片互斥 → 逐像素等价，视觉不变）。active = 最上分片。null = 非叶/超 maxLeaves。
+   *  每一张都是新节点：各发新的 GUID（源图层的 GUID 随它一起没）。 */
   explodeLeaf(id: number, parts: { data: Uint8ClampedArray; name: string }[], rect: Rect): TreeLeaf[] | null {
     const src = this.leafById(id);
     if (!src || parts.length === 0) return null;
@@ -252,7 +269,7 @@ export class LayerTree implements CollectorComponent {
       refs.push(ref);
       const nid = this._nextId++;
       return {
-        id: nid, name: p.name, visible: src.visible, opacity: src.opacity, mode: src.mode,
+        id: nid, guid: newGuid(), name: p.name, visible: src.visible, opacity: src.opacity, mode: src.mode,
         clippingMask: src.clippingMask, lockAlpha: src.lockAlpha, pixelsRef: ref,
         ...(src.carried ? { carried: src.carried } : {}),
         ...(src.unknownCompositeOp !== undefined ? { unknownCompositeOp: src.unknownCompositeOp } : {}),
@@ -279,7 +296,7 @@ export class LayerTree implements CollectorComponent {
   }
 
   /** 复制节点（叶或组，props 原样）：叶像素 = duplicateTileset 句柄共享零拷贝；组 = 递归深拷
-   *  （每个后代叶各拿新 ref、所有节点发新 id）。插到源上方，active = 副本根。
+   *  （每个后代叶各拿新 ref、所有节点发新 id 和新 GUID）。插到源上方，active = 副本根。
    *  null = 叶数预算超 maxLeaves（现叶数+待复制子树叶数）/源不在/像素缺失。
    *  referenceLayerId 是 doc 级字段不在节点上——复制含参考层的组不改它（副本不会成为参考层）。
    *  读不了的节点不能复制（null）；复制一个组，组里读不了的节点不进副本（这一版不知道它里面有什么，不替它造第二份）。 */
@@ -295,12 +312,12 @@ export class LayerTree implements CollectorComponent {
       if (isGroupNode(n)) {
         const children: TreeNode[] = [];
         for (const c of n.children) { if (isUnreadableNode(c)) continue; const k = copy(c); if (!k) return null; children.push(k); }
-        return { ...n, id: this._nextId++, children };
+        return { ...n, id: this._nextId++, guid: newGuid(), children };
       }
       const ref = this._tiles.duplicateTileset(n.pixelsRef);
       if (ref === null) return null;
       refs.push(ref);
-      return { ...n, id: this._nextId++, pixelsRef: ref };
+      return { ...n, id: this._nextId++, guid: newGuid(), pixelsRef: ref };
     };
     const dup = copy(src);
     if (!dup) { for (const r of refs) this._tiles.releaseTileset(r); return null; }
@@ -350,7 +367,7 @@ export class LayerTree implements CollectorComponent {
       const nid = this._nextId++;
       const lp = new LayerPixels(next.width, next.height);
       const ref = this._tiles.createTileset(lp);
-      next.nodes.push({ id: nid, name: `Layer ${nid}`, visible: true, opacity: 1, mode: "source-over", clippingMask: false, lockAlpha: false, pixelsRef: ref });
+      next.nodes.push({ id: nid, guid: newGuid(), name: `Layer ${nid}`, visible: true, opacity: 1, mode: "source-over", clippingMask: false, lockAlpha: false, pixelsRef: ref });
       next.activeId = nid;
       this._swapRoot(next);
       this._tiles.releaseTileset(ref);
@@ -432,7 +449,7 @@ export class LayerTree implements CollectorComponent {
     return true;
   }
 
-  /** 向下合并：合成字节外部烤好递入（零 GL）。under 归一化（opacity=1/source-over/resultClipping）、
+  /** 向下合并：留下的是 under 这个节点（id、GUID 都是它的），top 连同它的 GUID 一起没。合成字节外部烤好递入（零 GL）。under 归一化（opacity=1/source-over/resultClipping）、
    *  top 移除、active=under。守卫：同级正下方必须是叶、under 剪裁而 top 不剪 → false（语义不清）。 */
   mergeDown(id: number, merged: { bytes: Uint8ClampedArray; rect: Rect; resultClipping: boolean }): boolean {
     const top = this.leafById(id);

@@ -19,7 +19,7 @@ import { renderNodesToBytes } from "./backend/doc-render.ts";
 import { encodeDocToOra, decodeOraToPainting, paintingDataToEncodeDoc, parseAppVersion, type DecodedPainting, type ExtraEntries } from "./backend/ora.ts";
 import { applyLoadedReferences, collectReferenceFilesForSave, clearCarriedReferences } from "./side-windows.ts";   // 参考目录（format 3）：载入灌注/保存收集
 import { FORMAT, judge, fmt, FormatTooNewError } from "./backend/format/migrate.ts";   // 格式版本纪律：按拍子判（app 版本号不参与）
-import { configureFormatNotice, beginFormatNotice, noteNewerMinor, noteTooNewPart, noteNewerApp, noteUnknownBlendModes, noteUnreadableLayers } from "./format-notice.ts";   // 「更新版本写的」每张画每类最多说一次
+import { configureFormatNotice, beginFormatNotice, noteNewerMinor, noteTooNewPart, noteNewerApp, noteUnknownBlendModes, noteUnreadableLayers, noteDuplicateGuids } from "./format-notice.ts";   // 「更新版本写的」每张画每类最多说一次
 import { showNotice } from "@internal/workbench-elements";   // 「更新版本写的」走通知条
 import { flattenViewLeaves } from "./backend/workpiece/painting-view.ts";
 import { tLatin } from "./i18n/index.ts";
@@ -550,6 +550,8 @@ function adoptModel(loaded: LoadedDoc) {
     if (loaded._unknownCompositeOps?.length) noteUnknownBlendModes(loaded._unknownCompositeOps);
     // 图层栈里这一版读不了的节点：不显示、不参与合成，原样带着存回；说一次（ORA 4 工单第 2 刀）。
     if (loaded._unreadableNodes?.length) noteUnreadableLayers(loaded._unreadableNodes);
+    // 文件里有节点的 GUID 和前面的节点重复：后面的换了新的；说一次（ORA 4 工单第 3 刀）。老画没有 GUID、每个节点发新的，不说。
+    if (loaded._guidsIssued?.duplicate) noteDuplicateGuids(loaded._guidsIssued.duplicate);
     // 第二层 = 写这画的 app 版本比本版新（wrote-with 戳，两套号各判各的）：拍子兜不住 stack.xml 内部（更新版本可能在图层上加了本版不认识的
     //   属性，本版存一次就丢）→ 说一次 + 落盘前确认（见顶部 _loadedDocIsNewer 注；resetEditorState 刚把旗标清过）。
     const writerN = parseAppVersion(loaded._wroteWith), selfN = parseAppVersion(WEEBPAINT_VERSION);
@@ -1480,11 +1482,12 @@ export function initSession(ctx: AppContext) {
   referenceWindow = ctx.referenceWindow; paletteWindow = ctx.paletteWindow;
   configureFormatNotice(
     // newer-minor 是「能用、有的看不到」→ info、10 s 自收；unknown-blend（有图层的混合模式这版不认识、先按正常显示）→ info、不自收（画面和文件写的不一样，留到人关掉）；part-too-new / newer-app 关系到「你的改动存不存得下来」→ warning、不自收（关了还有红边 / 确认面兜）
-    (kind, msg, part) => { showNotice({ id: `format-${kind}${part ? "-" + part : ""}`, level: kind === "newer-minor" || kind === "unknown-blend" || kind === "unreadable-layers" ? "info" : "warning", text: msg, dismissLabel: t("upd.dismiss"), ...(kind === "newer-minor" ? { autoHideMs: 10_000 } : {}) }); },
+    (kind, msg, part) => { showNotice({ id: `format-${kind}${part ? "-" + part : ""}`, level: kind === "newer-minor" || kind === "unknown-blend" || kind === "unreadable-layers" || kind === "duplicate-guids" ? "info" : "warning", text: msg, dismissLabel: t("upd.dismiss"), ...(kind === "newer-minor" ? { autoHideMs: 10_000 } : {}) }); },
     (kind, part) => kind === "newer-minor" ? t("ss.docNewerMinor")
       : kind === "part-too-new" ? (part === "references" ? t("ref.carriedNoImport") : t("ss.docPartTooNew"))
       : kind === "unknown-blend" ? t("ss.docUnknownBlend")
       : kind === "unreadable-layers" ? t("ss.docUnreadableLayers", { n: part })
+      : kind === "duplicate-guids" ? t("ss.docDuplicateGuids", { n: part })
       : t("ss.docNewerWarning", { writer: String(_loadedDocWriterVer), version: WEEBPAINT_VERSION }));
   setStatus = ctx.setStatus; withBusy = ctx.withBusy;
   updateSaveStatus = ctx.updateSaveStatus; updateNewerBanner = ctx.updateNewerBanner;

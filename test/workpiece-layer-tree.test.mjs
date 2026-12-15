@@ -431,6 +431,97 @@ describe("workpiece-layer-tree · 节点带着的（stack.xml 里这一版不读
   });
 });
 
+describe("workpiece-layer-tree · 节点的 GUID（ORA 4 工单第 3 刀）：什么时候发新的、什么时候不变", () => {
+  const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+  const all = (wp2) => { const out = []; const w = (ns) => { for (const n of ns) { out.push(n.guid); if ("children" in n) w(n.children); } }; w(wp2.layerTree.view().nodes); return out; };
+  const distinct = (wp2) => { const g = all(wp2); assert(g.every((x) => GUID.test(x)), `每个节点都有 GUID（${g.join(",")}）`); eq(new Set(g).size, g.length, "一棵树里互不重复"); return g; };
+
+  it("发新的：出生的那一层、新建图层、新建图层组、复制图层、复制图层组（组的副本里每个后代也是）", () => {
+    const { doc, lt, wp2 } = mk();
+    const first = doc.activeLayer;
+    assert(GUID.test(first.guid), "出生的那一层有 GUID");
+    const a = lt.addLayer("a").layer, g = lt.addGroup("组");
+    assert(lt.moveIntoGroup(a.id, g.groupId, {}).ok);
+    const dupLeaf = lt.duplicateNode(first.id).layer;
+    const dupGroup = lt.duplicateNode(g.groupId).layer;
+    assert(dupLeaf.guid !== first.guid, "复制出来的图层是新的 GUID");
+    assert(dupGroup.guid !== lt.guidOf(g.groupId) && dupGroup.children[0].guid !== a.guid, "复制出来的组和它里面的图层都是新的 GUID");
+    eq(distinct(wp2).length, 6);
+    eq(lt.idByGuid(a.guid), a.id, "按 GUID 找节点"); eq(lt.guidOf(a.id), a.guid, "问一个节点的 GUID"); eq(lt.guidOf(g.groupId), doc.findLayer(g.groupId).guid);
+    eq(lt.idByGuid("ffffffff-ffff-4fff-8fff-ffffffffffff"), null); eq(lt.guidOf(99999), null);
+  });
+
+  it("不变：改名、移动、移进移出组、改属性、改像素、清空", () => {
+    const { doc, lt, wp2, h } = mk();
+    const a = doc.activeLayer, ga = a.guid;
+    const b = lt.addLayer("b").layer, gb = b.guid, g = lt.addGroup("组"), gg = lt.guidOf(g.groupId);
+    assert(lt.setLayerProp(a.id, "name", "改过名").ok && lt.setLayerProp(a.id, "opacity", 0.4).ok && lt.setLayerProp(a.id, "visible", false).ok && lt.setLayerProp(g.groupId, "mode", "multiply").ok);
+    assert(lt.moveLayer(a.id, 1).ok);
+    assert(lt.moveIntoGroup(a.id, g.groupId, {}).ok && lt.moveOutOfGroup(a.id, {}).ok);
+    h.withPoint("paint", {}, () => wp2.layerTiles.replaceLayer(b.id, px(1, 2, 3, 255), { x: 0, y: 0, w: 1, h: 1 }));
+    assert(lt.clearLayer(b.id).ok);
+    eq(lt.guidOf(a.id), ga); eq(lt.guidOf(b.id), gb); eq(lt.guidOf(g.groupId), gg);
+    eq(doc.findLayer(a.id).guid, ga, "视图上的 GUID 也是它");
+    distinct(wp2);
+  });
+
+  it("不变：撤销删除回来的节点还是原来的 GUID；撤销新建再重做，还是那一次发的", () => {
+    const { doc, lt, h } = mk();
+    const a = doc.activeLayer, b = lt.addLayer("b").layer, gb = b.guid;
+    assert(lt.removeLayer(b.id, "b").ok);
+    eq(lt.idByGuid(gb), null, "删了就找不到");
+    h.undo();
+    eq(lt.guidOf(b.id), gb, "撤销回来还是它");
+    h.undo(); eq(lt.idByGuid(gb), null); h.redo();
+    eq(lt.guidOf(b.id), gb, "重做新建：还是那一次发的 GUID，不另发");
+    const g = lt.addGroup("组"), gg = lt.guidOf(g.groupId);
+    assert(lt.moveIntoGroup(b.id, g.groupId, {}).ok && lt.deleteGroup(g.groupId, {}).ok);
+    h.undo();
+    eq(lt.guidOf(g.groupId), gg); eq(lt.guidOf(b.id), gb); assert(lt.guidOf(a.id));
+  });
+
+  it("向下合并：留下的是下面那个节点的 GUID，上面那个的没了", () => {
+    const { doc, wp2, h } = mk();
+    const tree = wp2.layerTree;
+    const under = doc.activeLayer, gu = under.guid;
+    const top = h.withPoint("add", {}, () => tree.addLayer("top")).value, gt = top.guid;
+    assert(h.withPoint("merge", {}, () => tree.mergeDown(top.id, { bytes: px(9, 9, 9, 255), rect: { x: 0, y: 0, w: 1, h: 1 }, resultClipping: false })).value, "合并成了");
+    eq(tree.view().nodes.length, 1); eq(tree.view().nodes[0].guid, gu); eq(tree.nodeByGuid(gt), null);
+    h.undo();
+    eq(tree.nodeByGuid(gt).id, top.id, "撤销：上面那个回来，还是它的 GUID");
+  });
+
+  it("发新的（这一刀定的）：按颜色拆分出来的每一张、组烤成的那一张图层、删组删空之后补的那一张", () => {
+    const { doc, lt, wp2 } = mk();
+    const src = doc.activeLayer, gs = src.guid;
+    assert(lt.explodeLayer(src.id, [{ data: px(200, 0, 0, 255), name: "红" }, { data: px(0, 0, 0, 0), name: "空" }], { x: 0, y: 0, w: 1, h: 1 }, {}).ok);
+    const parts = distinct(wp2);
+    eq(parts.length, 2); assert(!parts.includes(gs), "拆出来的每一张都是新的，源图层的 GUID 没了");
+    const g = lt.addGroup("组"), gg = lt.guidOf(g.groupId);
+    assert(lt.collapseGroup(g.groupId, null, {}).ok);
+    assert(!distinct(wp2).includes(gg), "组烤成的图层是新节点，不沿用组的 GUID");
+    const g2 = lt.addGroup("组2");
+    for (const l of flattenViewLeaves(doc.layers)) assert(lt.moveIntoGroup(l.id, g2.groupId, {}).ok);
+    const before = distinct(wp2);
+    assert(lt.deleteGroup(g2.groupId, {}).ok);
+    const after = distinct(wp2);
+    eq(after.length, 1); assert(!before.includes(after[0]), "补的那一张是新的");
+  });
+
+  it("装载：没给 GUID、写法不对、和前面重复的发新的；给了的留着；exportData 交出来每个节点都有", () => {
+    const { wp2 } = mk();
+    const G = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const leaf = (name, guid) => ({ name, ...(guid !== undefined ? { guid } : {}), visible: true, opacity: 1, mode: "source-over", clippingMask: false, lockAlpha: false, pixels: null });
+    wp2.load({ width: 8, height: 8, nodes: [leaf("给了", G), leaf("重复", G), leaf("没给"), leaf("写法不对", "NOPE"), { name: "组", guid: G, visible: true, opacity: 1, mode: "pass-through", clippingMask: false, children: [leaf("组里")] }] });
+    const g = distinct(wp2);
+    eq(g.length, 6); eq(g[0], G, "给了的留着"); eq(g.filter((x) => x === G).length, 1);
+    const out = wp2.exportData();
+    eq(JSON.stringify(out.nodes.map((n) => n.guid).concat(out.nodes[4].children.map((n) => n.guid))), JSON.stringify(g), "exportData 交出来的就是树里的");
+    wp2.load(out);
+    eq(JSON.stringify(distinct(wp2)), JSON.stringify(g), "再装回去：一个都不变");
+  });
+});
+
 describe("workpiece-layer-tree 收尾", () => {
   it("清栈释放本文件的 undo 包", () => {
     for (const { h } of _ctxs) h.clear();

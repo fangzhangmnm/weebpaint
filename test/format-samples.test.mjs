@@ -42,14 +42,16 @@ const pixels = (dec) => dec.data.nodes.map((n) => n.pixels ? `${n.id}@${n.pixels
 async function semantics(dec, deck) {
   return JSON.stringify({
     size: [dec.data.width, dec.data.height], active: dec.data.activeId, pixels: pixels(dec),
+    guids: dec.data.nodes.map((n) => n.guid),   // 读的时候发的 GUID 写进文件，再读还是它们
     cards: await cardSummary(deck), index: deck.index,
     refPanel: dec._editorState?.refPanel ?? null,
     timelapseJson: dec._timelapseJson ?? null, timelapseMp4: dec._timelapseMp4 ? joined(dec._timelapseMp4) : null,
     legacyState: dec._weebpaintState ?? null,
   });
 }
-const CURRENT_LAYOUT = (withRefs, withTimelapse) => [
-  "mimetype", "stack.xml", "mergedimage.png", "data/layer1.png", "data/layer2.png",
+// 像素文件照图层的 GUID 起名（ORA 4 工单第 3 刀）：这些样本是老画，GUID 是读的时候发的，所以名单照读出来的 dec 拼。
+const CURRENT_LAYOUT = (dec, withRefs, withTimelapse) => [
+  "mimetype", "stack.xml", "mergedimage.png", ...dec.data.nodes.map((n) => `data/${n.guid}.png`),
   ...(withTimelapse ? [".weebpaint/timelapse.mp4", ".weebpaint/timelapse.json"] : []),
   ...withRefs, ".weebpaint/editor-state.json", "Thumbnails/thumbnail.png",
 ];
@@ -75,7 +77,7 @@ describe("冻结样本 · real/v2（v0.14.20 写入器真写的 format 2）", ()
     const dec2 = await decodeOraToPainting(out);
     eq(dec2._formatVersion, ORA_FORMAT_VERSION); eq(dec2._layoutMigrated.length, 0, "写出来的已经是当前布局");
     eq(await semantics(dec2, await readDeck(dec2)), before, "往返语义逐字段一致");
-    eq(Object.keys(await zipUnpack(out)).join("|"), CURRENT_LAYOUT([REFERENCES_MANIFEST, `${REFERENCES_DIR}/r0.jpg`, `${REFERENCES_DIR}/r2.png`], true).join("|"));
+    eq(Object.keys(await zipUnpack(out)).join("|"), CURRENT_LAYOUT(dec, [REFERENCES_MANIFEST, `${REFERENCES_DIR}/r0.jpg`, `${REFERENCES_DIR}/r2.png`], true).join("|"));
     const m = JSON.parse(new TextDecoder().decode((await zipUnpack(out))[REFERENCES_MANIFEST]));
     eq(m.version, 1, "写出的清单带版本戳"); eq(JSON.parse(new TextDecoder().decode((await zipUnpack(out))[".weebpaint/editor-state.json"])).version, 1, "写出的 desk 带版本戳");
   });
@@ -107,7 +109,7 @@ describe("冻结样本 · real/v3（v0.14.44 写入器真写的 format 3；tools
     const out = await rewrite(dec, deck);
     const dec2 = await decodeOraToPainting(out);
     eq(await semantics(dec2, await readDeck(dec2)), before, "往返语义逐字段一致");
-    eq(Object.keys(await zipUnpack(out)).join("|"), CURRENT_LAYOUT([REFERENCES_MANIFEST, `${REFERENCES_DIR}/r0.jpg`, `${REFERENCES_DIR}/r2.png`], true).join("|"));
+    eq(Object.keys(await zipUnpack(out)).join("|"), CURRENT_LAYOUT(dec, [REFERENCES_MANIFEST, `${REFERENCES_DIR}/r0.jpg`, `${REFERENCES_DIR}/r2.png`], true).join("|"));
   });
   it("plain：desk 的非默认值（导出 jpg / 白底）往返不丢", async () => {
     const dec = await decodeOraToPainting(load("real/v3/plain.ora"));
@@ -133,7 +135,7 @@ describe("冻结样本 · real/v3.0.0（v0.14.46 写入器真写的三级拍子�
     const out = await rewrite(dec, deck);
     const dec2 = await decodeOraToPainting(out);
     eq(await semantics(dec2, await readDeck(dec2)), before, "往返语义逐字段一致");
-    eq(Object.keys(await zipUnpack(out)).join("|"), CURRENT_LAYOUT([REFERENCES_MANIFEST, `${REFERENCES_DIR}/r0.jpg`, `${REFERENCES_DIR}/r2.png`], true).join("|"));
+    eq(Object.keys(await zipUnpack(out)).join("|"), CURRENT_LAYOUT(dec, [REFERENCES_MANIFEST, `${REFERENCES_DIR}/r0.jpg`, `${REFERENCES_DIR}/r2.png`], true).join("|"));
   });
   it("plain：desk 非默认值往返不丢", async () => {
     const dec = await decodeOraToPainting(load("real/v3.0.0/plain.ora"));
@@ -160,7 +162,7 @@ describe("冻结样本 · real/v1（format 1 最后一版写入器 bfb9f08 = v0.
     const dec2 = await decodeOraToPainting(out);
     eq(await semantics(dec2, await readDeck(dec2)), before, "往返语义逐字段一致");
     eq(dec2._formatVersion, ORA_FORMAT_VERSION); eq(dec2._layoutMigrated.length, 0);
-    eq(Object.keys(await zipUnpack(out)).join("|"), CURRENT_LAYOUT([REFERENCES_MANIFEST, `${REFERENCES_DIR}/r0.png`], true).join("|"));
+    eq(Object.keys(await zipUnpack(out)).join("|"), CURRENT_LAYOUT(dec, [REFERENCES_MANIFEST, `${REFERENCES_DIR}/r0.png`], true).join("|"));
   });
   it("plain：desk 非默认值（导出 jpg / 白底）往返不丢", async () => {
     const dec = await decodeOraToPainting(load("real/v1/plain.ora"));
@@ -262,7 +264,7 @@ describe("冻结样本 · synthetic（按旧路由表拼的历史布局）", () 
     const before = await semantics(dec, deck);
     const dec2 = await decodeOraToPainting(await rewrite(dec, deck));
     eq(await semantics(dec2, await readDeck(dec2)), before);
-    eq(Object.keys(await zipUnpack(await rewrite(dec, deck))).join("|"), CURRENT_LAYOUT([REFERENCES_MANIFEST, `${REFERENCES_DIR}/r0.png`], true).join("|"));
+    eq(Object.keys(await zipUnpack(await rewrite(dec, deck))).join("|"), CURRENT_LAYOUT(dec, [REFERENCES_MANIFEST, `${REFERENCES_DIR}/r0.png`], true).join("|"));
   });
   it("样本目录里的每个 .ora 都读得开（新加样本自动纳入）", async () => {
     const walk = (dir) => readdirSync(new URL(dir, FIX), { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(`${dir}${e.name}/`) : (e.name.endsWith(".ora") ? [`${dir}${e.name}`] : []));

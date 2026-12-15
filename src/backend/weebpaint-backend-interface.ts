@@ -18,7 +18,8 @@
 
 // ---- 读面投影（JSON-able；引擎树的标量镜像）----
 export interface BackendLayerNode {
-  id: number; name: string; visible: boolean; opacity: number; mode: string;
+  /** id = 内存里的句柄（别的口都用它）；guid = 文件里的身份（存了再开不变；id 可以变）。 */
+  id: number; guid: string; name: string; visible: boolean; opacity: number; mode: string;
   clippingMask: boolean;
   lockAlpha?: boolean;                    // 叶才有
   children?: BackendLayerNode[];          // 组才有
@@ -26,7 +27,7 @@ export interface BackendLayerNode {
 /** 读不了的节点（ORA 4 工单第 2 刀）：图层栈里占着一个位置、这一版读不了的东西。不在 layerTree() 里、不参与合成、不能画、不能改；能删（unreadableRemove）。
  *  parentId / index = 它在整个图层栈里的位置（index 从下往上数，连别的读不了的节点在内；layerTree() 的先后里没有它们）。 */
 export interface BackendUnreadableNode {
-  id: number; parentId: number | null; index: number;
+  id: number; guid: string; parentId: number | null; index: number;
   why: "layer-source-not-png" | "unknown-element";
   tag: string; name: string;
   /** 它指着的文件一共多少字节（不认识的元素 = 0：这一版不知道它指着什么）。 */
@@ -81,6 +82,8 @@ export interface WeebPaintBackendInterface {
   docInfo(): BackendDocInfo;
   layerTree(): BackendLayerNode[];        // bottom-first（与 stack.xml/decode 同序）；只有这一版读得了的图层和组
   unreadableNodes(): BackendUnreadableNode[];   // 读不了的节点（没有 = 空）
+  /** 按 GUID 找节点（图层、图层组、读不了的节点都算），交回它的 id；这幅画里没有 = null。 */
+  nodeIdByGuid(guid: string): number | null;
   isDirty(): boolean;
   markSaved(): void;
 

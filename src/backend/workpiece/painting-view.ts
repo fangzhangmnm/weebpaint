@@ -62,6 +62,8 @@ function revFor(lp: LayerPixels): number {
 export class ViewLeaf {
   readonly isGroup = false as const;
   readonly id: number;
+  /** 这个节点的 GUID（文件里的身份；id 只是内存里的句柄）。每次 resync 回灌：换了一幅画之后同一个 id 可以是另一个节点。 */
+  guid = "";
   name = "";
   visible = true;
   opacity = 1;
@@ -152,6 +154,7 @@ export class ViewLeaf {
 export class ViewGroup {
   readonly isGroup = true as const;
   readonly id: number;
+  guid = "";
   name = "";
   visible = true;
   opacity = 1;
@@ -172,8 +175,9 @@ export type ViewNode = ViewLeaf | ViewGroup;
 export class ViewUnreadable {
   readonly isUnreadable = true as const;
   readonly id: number;
+  readonly guid: string;
   readonly unreadable: UnreadableStackNode;
-  constructor(id: number, unreadable: UnreadableStackNode) { this.id = id; this.unreadable = unreadable; }
+  constructor(id: number, guid: string, unreadable: UnreadableStackNode) { this.id = id; this.guid = guid; this.unreadable = unreadable; }
 }
 export type StackViewNode = ViewNode | ViewUnreadable;
 export const isViewUnreadable = (n: StackViewNode): n is ViewUnreadable => "isUnreadable" in n;
@@ -234,9 +238,10 @@ export class PaintingView {
     const alive = new Set<number>();
     const readable = (ns: readonly StackViewNode[]): ViewNode[] => ns.filter((n): n is ViewNode => !isViewUnreadable(n));
     const build = (ns: readonly TreeNode[]): StackViewNode[] => ns.map((n): StackViewNode => {
-      if (isUnreadableNode(n)) return new ViewUnreadable(n.id, n.unreadable);
+      if (isUnreadableNode(n)) return new ViewUnreadable(n.id, n.guid, n.unreadable);
       if (isGroupNode(n)) {
         const g = new ViewGroup(n.id);
+        g.guid = n.guid;
         g.name = n.name; g.visible = n.visible; g.opacity = n.opacity; g.mode = n.mode;
         g.clippingMask = n.clippingMask;
         g.carried = n.carried; g.unknownCompositeOp = n.unknownCompositeOp;
@@ -255,6 +260,7 @@ export class PaintingView {
   private _syncLeaf(n: TreeLeaf, docW: number, docH: number, alive: Set<number>): ViewLeaf {
     let leaf = this._leafCache.get(n.id);
     if (!leaf) { leaf = new ViewLeaf(this._wp.layerTiles, n.id); this._leafCache.set(n.id, leaf); }
+    leaf.guid = n.guid;
     leaf.name = n.name; leaf.visible = n.visible; leaf.opacity = n.opacity; leaf.mode = n.mode;
     leaf.clippingMask = n.clippingMask; leaf.lockAlpha = n.lockAlpha;
     leaf.carried = n.carried; leaf.unknownCompositeOp = n.unknownCompositeOp;

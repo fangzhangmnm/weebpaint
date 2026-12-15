@@ -5,7 +5,7 @@
 // .ora 是一个 zip，内部布局：
 //   mimetype                 ASCII "image/openraster"（STORE，首个 entry）
 //   stack.xml                XML 描述 <image><stack><layer .../></stack></image>
-//   data/layerN.png          每层的 PNG bitmap（任意尺寸，由 stack.xml 的 x/y 决定位置）
+//   data/<guid>.png          每层的 PNG bitmap（任意尺寸，由 stack.xml 的 x/y 决定位置；照这一层的 GUID 起名，ORA 4 工单第 3 刀）
 //   mergedimage.png          整图合成预览（OneDrive 缩略图 / 其他 reader 兜底用）
 //   .weebpaint/timelapse.mp4 可选：timelapse 录像（直接可播；spec=ai-docs/20260819-timelapse-spec.md）
 //   .weebpaint/timelapse.json 可选：录制状态（开关 sticky/取景框 pin/n/motionSamples）
@@ -34,9 +34,10 @@ import { normalizeLayout, REFERENCES_DIR } from "./format/layout.ts";
 import type { Stamp } from "./format/migrate.ts";
 import { areaResampleBytes } from "./algorithms/resample-bytes.ts";
 import { defringeAlphaZero } from "./algorithms/defringe.ts";
+import { newGuid } from "../common/guid.ts";
 import { encodePngFromBytes, decodePngToBytes } from "./png-codec.ts";
 // 纯树↔stack.xml 序列化（嵌套组 + id + active）抽到独立深模块（无 canvas 依赖，可纯 node 测）。
-import { buildStackXml, layerIdPlan, parseStackXml } from "./ora-stack-xml.ts";
+import { buildStackXml, layerWritePlan, parseStackXml } from "./ora-stack-xml.ts";
 import type { ParsedNode, CarriedXml, StackXmlCarried, UnreadableStackNode } from "./ora-stack-xml.ts";
 import type { PaintingData, PaintingDataNode, PaintingDataLeaf } from "./workpiece/painting-workpiece.ts";
 
@@ -46,18 +47,20 @@ import type { PaintingData, PaintingDataNode, PaintingDataLeaf } from "./workpie
 // paintingDataToEncodeDoc（保存路径）/ 测试手搭。
 /** 节点上带着的（stack.xml 里这一版不读的属性和子元素、不认识的 composite-op 的原文）：编码器原样写回。 */
 interface EncodeCarried { carried?: CarriedXml; unknownCompositeOp?: string }
+/** id = 内存里的句柄（只用来对上 activeId / referenceLayerId，不进文件）；guid = 文件里的身份（写成 weebpaint:guid，像素文件照它起名）。
+ *  guid 没有 / 写法不对 / 和前面的重复 = 那个节点不写 weebpaint:guid、像素文件叫 data/layer-<第几个>.png，经 warn 报一句（编码器不自己发 GUID）。 */
 export interface EncodeLeaf extends EncodeCarried {
-  isGroup: false; id: number; name: string; visible: boolean; opacity: number; mode: string;
+  isGroup: false; id: number; guid?: string; name: string; visible: boolean; opacity: number; mode: string;
   clippingMask: boolean; lockAlpha: boolean;
   bboxX: number; bboxY: number; bboxW: number; bboxH: number;
   getImageData(x: number, y: number, w: number, h: number): ImageData;
 }
 export interface EncodeGroup extends EncodeCarried {
-  isGroup: true; id: number; name: string; visible: boolean; opacity: number; mode: string;
+  isGroup: true; id: number; guid?: string; name: string; visible: boolean; opacity: number; mode: string;
   clippingMask: boolean; children: EncodeNode[];
 }
 /** 读不了的节点（第 2 刀）：整个元素原样写回它在图层栈里的位置，它指着的文件原样写进 zip。 */
-export interface EncodeUnreadable { id?: number; unreadable: UnreadableStackNode }
+export interface EncodeUnreadable { id?: number; guid?: string; unreadable: UnreadableStackNode }
 export type EncodeNode = EncodeLeaf | EncodeGroup | EncodeUnreadable;
 const isEncodeUnreadable = (n: EncodeNode): n is EncodeUnreadable => "unreadable" in n;
 type EncodeDoc = {
@@ -65,7 +68,8 @@ type EncodeDoc = {
   activeId: number | null; referenceLayerId: number | null;
   xres?: string; yres?: string; stackXmlCarried?: StackXmlCarried;
 };
-const encodeCarriedOf = (n: EncodeCarried): EncodeCarried => ({
+const encodeCarriedOf = (n: EncodeCarried & { guid?: string }): EncodeCarried & { guid?: string } => ({
+  ...(n.guid !== undefined ? { guid: n.guid } : {}),
   ...(n.carried ? { carried: n.carried } : {}),
   ...(n.unknownCompositeOp !== undefined ? { unknownCompositeOp: n.unknownCompositeOp } : {}),
 });
@@ -116,7 +120,7 @@ export function paintingDataToEncodeDoc(data: PaintingData): EncodeDoc {
     };
   };
   const walk = (ns: readonly PaintingDataNode[]): EncodeNode[] => ns.map((n): EncodeNode =>
-    "unreadable" in n ? { ...(n.id !== undefined ? { id: n.id } : {}), unreadable: n.unreadable }
+    "unreadable" in n ? { ...(n.id !== undefined ? { id: n.id } : {}), ...(n.guid !== undefined ? { guid: n.guid } : {}), unreadable: n.unreadable }
     : "children" in n
       ? { isGroup: true, id: n.id!, name: n.name, visible: n.visible, opacity: n.opacity, mode: n.mode, clippingMask: n.clippingMask, ...encodeCarriedOf(n), children: walk(n.children) }
       : leafView(n));
@@ -154,7 +158,7 @@ const hasPngSignature = (b: Uint8Array): boolean => b.length >= 8 && PNG_SIGNATU
 // encode opts：wroteWith 必填（C7：版本戳是壳知识，backend 不 import version.ts）+ 可选 WeebPaint 私有扩展。
 interface EncodeOpts {
   wroteWith: string;   // stack.xml weebpaint:wrote-with 版本戳（壳传 WEEBPAINT_VERSION；backend 装配传注入的 appVersion）
-  /** 报一句的口（有层没有可用的 id：不写 weebpaint:id、读回来自动编号；2026-11-12）。不给 = 不报。 */
+  /** 报一句的口（有节点没有能写的 GUID：不写 weebpaint:guid、读回来发新的）。不给 = 不报。 */
   warn?: (msg: string) => void;
   /** 合成图（调用方渲好的 straight RGBA 字节）：`mergedimage.png` 和缩略图从它出（编码器写之前自己 defringe，交没填过的；交来的字节不会被改）。没交（缺 / null）= 抛，除非明写了 `whenNoMergedImage`。 */
   mergedBytes?: { data: Uint8ClampedArray; w: number; h: number } | null;
@@ -192,6 +196,9 @@ export interface DecodedPainting {
   _wroteWith: string | null;
   _formatVersion: number;   // stack.xml weebpaint:format = ora 的 major（无戳存量 = 0）
   _formatStamp: Stamp;      // ora 的完整拍子（format / format-minor / format-patch；backend/format/migrate.ts 判）
+  /** 这一次读发了几个新的 GUID（ORA 4 工单第 3 刀）：missing = 文件里没有或者写法不对（老画、别的程序存的画，每个节点一个）；
+   *  duplicate = 文件里和前面的节点重复、换掉了的。壳在 duplicate 不是 0 时说一句。 */
+  _guidsIssued: { missing: number; duplicate: number };
   /** 这份画里这一版不认识的 composite-op（原文，不重复，按读到的先后）：那些图层合成时当正常、原文带着。壳拿它在打开时说一句。没有 → 空。 */
   _unknownCompositeOps: string[];
 }
@@ -256,7 +263,7 @@ async function renderThumbnailAdaptive(merged: MergedImage, filled: MergedImage,
  *   mimetype                              ← ORA spec 强制第一
  *   stack.xml                             ← 结构 + wrote-with / weebpaint:format
  *   mergedimage.png                       ← spec；alpha 为 0 的 texel 的 RGB 是 defringe 填的（2026-12-15）
- *   data/layer<id>.png × N                ← spec；人画的像素原样，不填
+ *   data/<guid>.png × N                   ← spec；人画的像素原样，不填；照图层的 GUID 起名（ORA 4 工单第 3 刀；之前是 data/layer<id>.png）
  *   <读不了的图层指着的文件>              ← 原路径原样（第 2 刀）
  *   .weebpaint/timelapse.mp4 / .json      ← 录像（format 2 起 mp4 与 json 团圆）
  *   .weebpaint/references/manifest.json   ← 参考窗清单（format 3；契约归 @internal/reference-window）
@@ -287,7 +294,7 @@ export async function encodeDocToOra(doc: EncodeDoc, opts: EncodeOpts) {
   //   2. Thumbnails/thumbnail.png 故意放最后 → 云端 byte-range thumbnail（v137）
   //      只拉 last 128KB 就能一次性拿到 EOCD + CD + thumbnail data，省 2 次请求
   //   3. mergedimage / layer 是大块，放中间
-  // 没人认领的 entry 占着的路径：图层的像素文件不许写到上面（layerIdPlan 会绕开；读不了的节点指着的文件它自己从 doc 里收）。
+  // 没人认领的 entry 占着的路径：图层的像素文件不许写到上面（layerWritePlan 会绕开；读不了的节点指着的文件它自己从 doc 里收）。
   const reservedPaths: ReadonlySet<string> = new Set(opts.extraEntries?.keys() ?? []);
   const entries: { path: string; data: string | Uint8Array }[] = [
     { path: "mimetype", data: "image/openraster" },
@@ -296,7 +303,7 @@ export async function encodeDocToOra(doc: EncodeDoc, opts: EncodeOpts) {
   ];
 
   // 只有叶有像素；组无 PNG，结构全在 stack.xml。
-  const paths = layerIdPlan(doc, reservedPaths).paths;
+  const paths = layerWritePlan(doc, reservedPaths).paths;
   for (const L of flattenEncodeLeaves(doc.layers)) {
     let png;
     if (L.bboxW > 0 && L.bboxH > 0) {
@@ -306,9 +313,9 @@ export async function encodeDocToOra(doc: EncodeDoc, opts: EncodeOpts) {
       // 空层 → 1×1 透明 png（C3：直接字节编码；旧 makeBitmap+getContext 的 Chromium 空 canvas 坑随之蒸发）。
       png = await encodePngFromBytes(new Uint8ClampedArray(4), 1, 1);
     }
-    // 和 stack.xml 的 src 同一个（layerIdPlan）。取不到 = 两边的走法对不上了：写下去就是一个没名字的像素条目、这一层读不回 → 抛（不拦写出来的东西读不回）
+    // 和 stack.xml 的 src 同一个（layerWritePlan）。取不到 = 两边的走法对不上了：写下去就是一个没名字的像素条目、这一层读不回 → 抛（不拦写出来的东西读不回）
     const path = paths.get(L);
-    if (path === undefined) throw new Error(`encodeDocToOra: layer "${L.name}" (id ${String(L.id)}) has no pixel path in the layer plan; refusing to write a layer whose pixels could not be read back`);
+    if (path === undefined) throw new Error(`encodeDocToOra: layer "${L.name}" (GUID ${String(L.guid)}) has no pixel path in the layer plan; refusing to write a layer whose pixels could not be read back`);
     entries.push({ path, data: png });
   }
   // 读不了的节点指着的文件：原路径原样。已经写过的路径不写第二遍（指着 stack.xml 这种写端自己的名字的，文件里有那个名字就够了）。
@@ -360,7 +367,8 @@ export async function encodeDocToOra(doc: EncodeDoc, opts: EncodeOpts) {
 // ---- decode：.ora Blob → PaintingData（T3b-2：plain data，wp2.load 灌入）----
 
 /** Blob (.ora 明文) → DecodedPainting（json 形 + 内联 tile 字节 + sidecar）。 */
-export async function decodeOraToPainting(blob: Blob): Promise<DecodedPainting> {
+/** opts.newGuid：发新 GUID 的来源（不给 = common/guid.ts 的 newGuid）；文件里没有 GUID 的节点、和前面重复的节点从它拿。 */
+export async function decodeOraToPainting(blob: Blob, opts: { newGuid?: () => string } = {}): Promise<DecodedPainting> {
   // 布局归一化：任何历史布局 → 当前布局（format/layout.ts 那张表）。之后本函数只认一种形状。
   const { files, migrated } = normalizeLayout(await zipUnpack(blob));
   if (!files["stack.xml"]) throw new Error(".ora missing stack.xml");
@@ -374,24 +382,16 @@ export async function decodeOraToPainting(blob: Blob): Promise<DecodedPainting> 
   const xml = bytesToString(files["stack.xml"]);
   // 读不了的图层（第 2 刀）：<layer> 的 src 指的文件开头不是 PNG 的签名 → 这一层成为读不了的节点（整个元素和那个文件原样带着），别的图层照常读。
   //   文件不在 zip 里不算读不了：照旧在下面报错。
-  const meta = parseStackXml(xml, { layerSourceReadable: (src) => { const f = files[src]; return !f || hasPngSignature(f); } });
+  const meta = parseStackXml(xml, { layerSourceReadable: (src) => { const f = files[src]; return !f || hasPngSignature(f); }, ...(opts.newGuid ? { newGuid: opts.newGuid } : {}) });
 
-  // id 分配：持久化 id 直接沿用；旧 .ora 无 id → 本地自增补号（避开已用号；
-  //   active/reference 标记要能指到节点，所以补号在 decode 侧做、不留给 load 的 auto）。
-  const usedIds = new Set<number>();
-  const collectIds = (specs: ParsedNode[]) => {
-    for (const sp of specs) { if (sp.id != null) usedIds.add(sp.id); if (!("unreadable" in sp) && sp.isGroup) collectIds(sp.children); }
-  };
-  collectIds(meta.nodes);
-  let auto = 1;
-  const nextAuto = () => { while (usedIds.has(auto)) auto++; usedIds.add(auto); return auto; };
+  // 内存里的 id：照读的先后（从下到上、组先于它的子节点）从 1 发。文件里的身份是 GUID（parseStackXml 已经定好）；老画里的 weebpaint:id 不读。
+  //   「当前图层」「参考图层」两个标记写在节点自己身上，跟着节点。
+  let lastId = 0;
+  const nextAuto = (): number => ++lastId;
+  const idOf = (_spec: ParsedNode): number => nextAuto();
 
   let activeId: number | null = null;
   let referenceLayerId: number | null = null;
-
-  // 重复的 id（2026-11-12 CatsUp 统筹批）：按读的先后，后出现的那个走自动编号（nextAuto 本来就避开所有已用的号）；选中 / 参考跟着节点。正常文件（id 不重复）读出来和以前一样。
-  const claimed = new Set<number>();
-  const idOf = (spec: ParsedNode): number => { if (spec.id != null && !claimed.has(spec.id)) { claimed.add(spec.id); return spec.id; } return nextAuto(); };
 
   // 节点上带着的（袋子、不认识的 composite-op 的原文）原样进 plain data。
   const unknownOps: string[] = [];
@@ -410,14 +410,14 @@ export async function decodeOraToPainting(blob: Blob): Promise<DecodedPainting> 
       const filesOf: { path: string; bytes: Uint8Array }[] = [];
       if (spec.src !== null && files[spec.src]) { filesOf.push({ path: spec.src, bytes: files[spec.src] }); claimedPaths.add(spec.src); }
       unreadableNodes.push({ why: spec.why, tag: spec.tag, name: spec.name });
-      return { id, unreadable: { xml: spec.xml, why: spec.why, tag: spec.tag, name: spec.name, files: filesOf } };
+      return { id, guid: spec.guid, unreadable: { xml: spec.xml, why: spec.why, tag: spec.tag, name: spec.name, files: filesOf } };
     }
     if (spec.isGroup) {
       const children: PaintingDataNode[] = [];
       for (const c of spec.children) children.push(await buildNode(c));
       if (spec.isActive) activeId = id;
       return {
-        id, name: spec.name, visible: spec.visible, opacity: spec.opacity, mode: spec.mode,
+        id, guid: spec.guid, name: spec.name, visible: spec.visible, opacity: spec.opacity, mode: spec.mode,
         clippingMask: !!spec.clippingMask, ...carriedOf(spec), children,
       };
     }
@@ -430,7 +430,7 @@ export async function decodeOraToPainting(blob: Blob): Promise<DecodedPainting> 
     // 1×1 全透明占位（空层的编码形）→ pixels:null（空叶）；其余整块内联。
     const isBlank = px.w * px.h === 1 && px.data[3] === 0;
     return {
-      id, name: spec.name, visible: spec.visible, opacity: spec.opacity, mode: spec.mode,
+      id, guid: spec.guid, name: spec.name, visible: spec.visible, opacity: spec.opacity, mode: spec.mode,
       clippingMask: !!spec.clippingMask, lockAlpha: !!spec.lockAlpha, ...carriedOf(spec),
       pixels: isBlank ? null : { rect: { x: spec.x, y: spec.y, w: px.w, h: px.h }, bytes: px.data },
     };
@@ -440,7 +440,7 @@ export async function decodeOraToPainting(blob: Blob): Promise<DecodedPainting> 
   for (const spec of meta.nodes) nodes.push(await buildNode(spec));
   if (!nodes.some((n) => !("unreadable" in n))) {
     // 防御：完全空 .ora（或者根上只有读不了的节点）→ 给个默认层（放在最上面）
-    nodes.push({ id: nextAuto(), name: "Layer 1", visible: true, opacity: 1, mode: "source-over", clippingMask: false, lockAlpha: false, pixels: null });
+    nodes.push({ id: nextAuto(), guid: (opts.newGuid ?? newGuid)(), name: "Layer 1", visible: true, opacity: 1, mode: "source-over", clippingMask: false, lockAlpha: false, pixels: null });
   }
   // active 还原：优先 weebpaint:active 标记节点；无标记（旧 .ora）→ 末叶（栈顶）= load 的 firstLeaf
   //   兜底不同——这里显式取末叶，语义沿旧 decodeOraToDoc。
@@ -464,6 +464,7 @@ export async function decodeOraToPainting(blob: Blob): Promise<DecodedPainting> 
       ...(meta.yres !== null ? { yres: meta.yres } : {}),
       stackXmlCarried: meta.stackXmlCarried,
     },
+    _guidsIssued: meta.guidsIssued,
     _unknownCompositeOps: unknownOps,
     _unreadableNodes: unreadableNodes,
     _referenceFiles: referenceFiles,

@@ -10,7 +10,7 @@
 //   用「旧路径 → 新路径」的条件搬动，任何文件跑一遍都安全；JSON 子结构（desk / 清单）才用严格的版本链。
 //
 // 当前布局（format 3；改动布局必须按 CLAUDE.md「ora 布局变更纪律」上报 + 附目录表）：
-//   mimetype · stack.xml · mergedimage.png · data/layer<id>.png
+//   mimetype · stack.xml · mergedimage.png · data/<guid>.png（ORA 4 工单第 3 刀起；之前的画是 data/layer<id>.png，照 stack.xml 里写的 src 读）
 //   .weebpaint/timelapse.mp4 · .weebpaint/timelapse.json
 //   .weebpaint/references/manifest.json · .weebpaint/references/r<i>.<ext>    ← 参考窗（@internal/reference-window 的目录契约）
 //   .weebpaint/editor-state.json                                              ← desk（format 3 起不再含 refPanels）

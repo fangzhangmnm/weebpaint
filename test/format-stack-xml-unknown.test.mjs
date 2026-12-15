@@ -13,16 +13,17 @@ const { WeebPaintBackend } = await import("../src/backend/weebpaint-backend.ts")
 const FUTURE = `<?xml version="1.0" encoding="UTF-8"?>
 <image version="0.0.3" w="4" h="4" xres="72" yres="72" xmlns:weebpaint="https://github.com/fangzhangmnm/weebpaint/ns" weebpaint:format="3" weebpaint:format-minor="1" weebpaint:format-patch="0" weebpaint:wrote-with="v9.9.9-future" weebpaint:future-image-flag="yes">
   <stack name="root" weebpaint:future-stack-flag="1">
-    <layer name="L" src="data/layer1.png" x="0" y="0" opacity="1" visibility="visible" composite-op="svg:src-over" weebpaint:id="1" weebpaint:active="true" weebpaint:future-layer-flag="glow"><weebpaint:future-child a="b"/></layer>
+    <layer name="L" src="data/layer1.png" x="0" y="0" opacity="1" visibility="visible" composite-op="svg:src-over" weebpaint:guid="11111111-1111-4111-8111-111111111111" weebpaint:active="true" weebpaint:future-layer-flag="glow"><weebpaint:future-child a="b"/></layer>
   </stack>
   <weebpaint:future-sibling/>
 </image>`;
 
-/** 读出来的节点 → 写的那一头要的节点（像素的位置照读到的）。 */
+/** 读出来的节点 → 写的那一头要的节点（像素的位置照读到的）。id 是内存里的句柄，照先后发（toOraDoc 每次从 1 起）；文件里的身份是 guid。 */
+let _id = 0;
 const toOraNode = (p) => p.isGroup
-  ? { id: p.id, name: p.name, visible: p.visible, opacity: p.opacity, mode: p.mode, clippingMask: p.clippingMask, isGroup: true, carried: p.carried, unknownCompositeOp: p.unknownCompositeOp, children: p.children.map(toOraNode) }
-  : { id: p.id, name: p.name, visible: p.visible, opacity: p.opacity, mode: p.mode, clippingMask: p.clippingMask, isGroup: false, bboxX: p.x, bboxY: p.y, lockAlpha: p.lockAlpha, carried: p.carried, unknownCompositeOp: p.unknownCompositeOp };
-const toOraDoc = (p) => ({
+  ? { id: ++_id, guid: p.guid, name: p.name, visible: p.visible, opacity: p.opacity, mode: p.mode, clippingMask: p.clippingMask, isGroup: true, carried: p.carried, unknownCompositeOp: p.unknownCompositeOp, children: p.children.map(toOraNode) }
+  : { id: ++_id, guid: p.guid, name: p.name, visible: p.visible, opacity: p.opacity, mode: p.mode, clippingMask: p.clippingMask, isGroup: false, bboxX: p.x, bboxY: p.y, lockAlpha: p.lockAlpha, carried: p.carried, unknownCompositeOp: p.unknownCompositeOp };
+const toOraDoc = (p) => (_id = 0, {
   width: p.w, height: p.h, activeId: null, referenceLayerId: null, layers: p.nodes.map(toOraNode),
   ...(p.xres !== null ? { xres: p.xres } : {}), ...(p.yres !== null ? { yres: p.yres } : {}), stackXmlCarried: p.stackXmlCarried,
 });
@@ -33,13 +34,13 @@ describe("stack.xml · 这一版不读的属性 / 子元素读 → 写：还在�
   it("属性在原来的元素上；子元素在原来的父元素里", () => {
     const p = parseStackXml(FUTURE);
     eq(p.formatStamp.minor, 1); eq(p.wroteWith, "v9.9.9-future");
-    eq(p.nodes.length, 1); eq(p.nodes[0].name, "L"); eq(p.nodes[0].id, 1);
+    eq(p.nodes.length, 1); eq(p.nodes[0].name, "L"); eq(p.nodes[0].guid, "11111111-1111-4111-8111-111111111111");
     const out = buildStackXml({ ...toOraDoc(p), activeId: 1 }, "v-test");
     assert(openTag(out, "image").includes('weebpaint:future-image-flag="yes"'), "<image> 上的属性还在 <image> 上");
     assert(openTag(out, "stack").includes('weebpaint:future-stack-flag="1"') && openTag(out, "stack").includes('name="root"'), "根 <stack> 上的属性还在根 <stack> 上");
     const layerOpen = openTag(out, "layer");
     assert(layerOpen.includes('weebpaint:future-layer-flag="glow"'), "<layer> 上的属性还在 <layer> 上");
-    assert(layerOpen.includes('weebpaint:id="1"') && layerOpen.includes('weebpaint:active="true"'), "已知属性照写");
+    assert(layerOpen.includes('weebpaint:guid="11111111-1111-4111-8111-111111111111"') && layerOpen.includes('weebpaint:active="true"'), "已知属性照写");
     // future-child 还在那个 <layer> 里面
     const lay = out.slice(out.indexOf("<layer"), out.indexOf("</layer>"));
     assert(out.includes("</layer>") && lay.includes('<weebpaint:future-child a="b"/>'), "future-child 还在 <layer> 里面");
@@ -49,8 +50,8 @@ describe("stack.xml · 这一版不读的属性 / 子元素读 → 写：还在�
     // 写出来的再读、再写：一个字不变
     eq(buildStackXml({ ...toOraDoc(parseStackXml(out)), activeId: 1 }, "v-test"), out);
     // 认识的属性不进袋子（进了 = 写的时候同一个属性出现两次）
-    for (const n of ["name", "src", "x", "y", "opacity", "visibility", "composite-op", "weebpaint:id", "weebpaint:active"]) assert(!p.nodes[0].carried.attrs.some(([k]) => k === n), `${n} 不该在袋子里`);
-    eq(layerOpen.split("weebpaint:id=").length, 2); eq(openTag(out, "image").split(" w=").length, 2);
+    for (const n of ["name", "src", "x", "y", "opacity", "visibility", "composite-op", "weebpaint:id", "weebpaint:guid", "weebpaint:active"]) assert(!p.nodes[0].carried.attrs.some(([k]) => k === n), `${n} 不该在袋子里`);
+    eq(layerOpen.split("weebpaint:guid=").length, 2); eq(openTag(out, "image").split(" w=").length, 2);
   });
 
   it("<image> 下面、根 <stack> 之前的子元素写回根 <stack> 之前；里面的文字和嵌套原样", () => {
@@ -144,15 +145,15 @@ describe("整份 .ora · 打开 → 改 → 存：stack.xml 里这一版不读�
   const txt = (u) => new TextDecoder().decode(u);
   const toBytes = async (blob) => new Uint8Array(await blob.arrayBuffer());
   it("无头后端打开一份带不认识的属性 / 子元素 / 混合模式 / xres=300 / 没名字图层的画，加一层再存", async () => {
-    const leaf = (id, name) => ({ id, name, visible: true, opacity: 1, mode: "source-over", clippingMask: false, lockAlpha: false, pixels: null });
+    const leaf = (id, name) => ({ id, guid: id === 1 ? "11111111-1111-4111-8111-111111111111" : "22222222-2222-4222-8222-222222222222", name, visible: true, opacity: 1, mode: "source-over", clippingMask: false, lockAlpha: false, pixels: null });
     const base = await toBytes(await encodeDocToOra(paintingDataToEncodeDoc({ width: 8, height: 8, activeId: 1, nodes: [leaf(1, "a"), leaf(2, "b")] }), { whenNoMergedImage: "write-transparent-placeholder", wroteWith: "test" }));
     const files = await zipUnpack(new Blob([base]));
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <image version="0.0.3" w="8" h="8" xres="300" yres="300" xmlns:weebpaint="https://github.com/fangzhangmnm/weebpaint/ns" xmlns:fut="urn:fut" weebpaint:format="3" fut:doc="d">
   <fut:head k="v"/>
   <stack name="root" fut:root="r">
-    <layer src="data/layer2.png" x="0" y="0" composite-op="svg:color" weebpaint:id="2" fut:l="2"><fut:inside n="1">t</fut:inside></layer>
-    <layer name="a" src="data/layer1.png" x="0" y="0" composite-op="svg:src-over" weebpaint:id="1" weebpaint:active="true"/>
+    <layer src="data/22222222-2222-4222-8222-222222222222.png" x="0" y="0" composite-op="svg:color" weebpaint:guid="22222222-2222-4222-8222-222222222222" fut:l="2"><fut:inside n="1">t</fut:inside></layer>
+    <layer name="a" src="data/11111111-1111-4111-8111-111111111111.png" x="0" y="0" composite-op="svg:src-over" weebpaint:guid="11111111-1111-4111-8111-111111111111" weebpaint:active="true"/>
   </stack>
   <fut:tail/>
 </image>`;
@@ -168,7 +169,7 @@ describe("整份 .ora · 打开 → 改 → 存：stack.xml 里这一版不读�
     assert(out.indexOf('<fut:head k="v"/>') > 0 && out.indexOf('<fut:head k="v"/>') < out.indexOf("<stack"), "fut:head 在根 <stack> 之前");
     assert(openTag(out, "stack").includes('fut:root="r"'), "根 <stack> 的属性");
     assert(out.indexOf("<fut:tail/>") > out.lastIndexOf("</stack>"), "fut:tail 在根 <stack> 之后");
-    const l2 = out.split("\n").findIndex((l) => l.includes('weebpaint:id="2"'));
+    const l2 = out.split("\n").findIndex((l) => l.includes('weebpaint:guid="22222222-2222-4222-8222-222222222222"'));
     const lines = out.split("\n");
     assert(lines[l2].includes('composite-op="svg:color"') && lines[l2].includes('fut:l="2"') && !/\sname=/.test(lines[l2]), `那一层：${lines[l2]}`);
     assert(lines[l2 + 1].includes('<fut:inside n="1">t</fut:inside>') && lines[l2 + 2].includes("</layer>"), "fut:inside 还在那个 <layer> 里面");

@@ -168,6 +168,20 @@ export class LayersFace {
     return r.ok ? { ok: true } : { ok: false, msg: r.msg };
   }
 
+  // ---- GUID（ORA 4 工单第 3 刀）：文件里指着节点的地方用 GUID；id 是内存里的句柄，这两个口在两边之间换。读口，不要令牌。----
+
+  /** 按 GUID 找节点（图层、图层组、读不了的节点都算），交回它的 id；这幅画里没有 = null。 */
+  idByGuid(guid: string): number | null {
+    const n = this._tree.nodeByGuid(guid);
+    return n ? n.id : null;
+  }
+
+  /** 一个节点的 GUID；这幅画里没有这个 id = null。 */
+  guidOf(id: number): string | null {
+    const n = this._tree.nodeById(id);
+    return n ? n.guid : null;
+  }
+
   /** 焦点写（显式声明的不入 undo 写；undo/redo 的焦点还原由根快照天然给出）。 */
   setActive(id: number): boolean {
     return this._tree.setActive(id);

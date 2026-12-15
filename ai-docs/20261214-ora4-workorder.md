@@ -265,3 +265,33 @@
 - **给三维的**：收内核时，图层页要画的行从 `unreadableNodes()` 拿（它带位置）；`sidecar.extraEntries` 现在是 zip 里所有没人认领的 entry，照旧整份递回 `encodeOra`；自己走 `PaintingData` 的代码要先判 `"unreadable" in n`。
 - 没碰：号（还是 3.0.0）、本仓 `CLAUDE.md`「持久化立宪」里「`.weebpaint/` 下未知 entry 原样写回」那一句（第 5 刀改字时一起）。大局图里这一刀讲的几处本来就是实线框，对过一遍，没改图。
 - worktree 里手动把主文件夹的 `tools/esbuild` 链了进来（它不进仓，没有它 GL smoke 和打包起不来）；没提交。
+
+## 第 3 刀做出来的样子
+
+> 2026-12-15 Claude Fable 5.2 · 同一个 worktree（分支 `ora4`，接在第 2 刀 `710e36f3` 后面）· 没推开发版、没升版本号
+
+- 跑了：`npm test` 全套 1892 过、1 红（还是总账 lint 那一条指针，worktree 里路径找不到）；内核那一组 695 全过；全量层（`test/run-full.mjs`）3 过；`tsc --noEmit` 过；GL smoke 过。真 app 无头（临时探针，不进仓）：新建的画存出来每层带 `weebpaint:guid`、没有 `weebpaint:id`、像素文件是 `data/<guid>.png`；开 `real/v3.0.0/plain.ora`（老画）不出提示，存出来两层有 GUID，把存出来的再开、再存，GUID 和 `stack.xml` 一个字不变；把文件改成两层同一个 GUID 再开，出一句提示、存出来不重复；页面零报错。`api/` 没重打（合回 main 时打）。
+- 数据：图层栈里三种节点（图层、图层组、读不了的节点）都多一个 `guid`（字符串）。`TreeJson` 的节点上必有；`PaintingData`、编码器的 `EncodeDoc`、写 `stack.xml` 的 `OraDoc` 上可以没有。活的视图（`ViewLeaf` / `ViewGroup` / `ViewUnreadable`）同名。
+- GUID 的写法和生成 = 新文件 `src/common/guid.ts`（内核的）：UUID 的 36 个字符、十六进制一律小写。`newGuid()` 发随机的一个；`setGuidSource()` 换掉来源（给要逐字节比的测试和冻样本的工具用）；`countingGuidSource()` 是按先后数数的来源。
+- 文件里：`weebpaint:guid` 写在 `<layer>` / `<stack>` 上；`weebpaint:id` 不再写；像素文件 = `data/<guid>.png`。「当前图层」「参考图层」两个标记照旧写在节点自己身上。
+- 接口：`LayerTree.nodeByGuid(guid)`；`LayersFace.idByGuid(guid)`、`LayersFace.guidOf(id)`；无头后端 `nodeIdByGuid(guid)`，`layerTree()`、`unreadableNodes()` 的每一行多 `guid`；`decodeOraToPainting(blob, { newGuid })`、`parseStackXml(xml, { newGuid })`；解码的结果多 `_guidsIssued: { missing, duplicate }`。`layerIdPlan` 改名 `layerWritePlan`（多返回 `guids`）。
+- 和第四节写的不一样、或者第四节没写到的（都是 Claude Fable 5.2 定的，user 没逐条批）：
+  1. **写法不对的 GUID 当没有**：大写、带花括号、没有连字符、别的字，读的时候都发新的。它要拿来当 zip 里的文件名，所以只认一种写法。
+  2. **「前面」= 从下到上、组先于它的子节点**：文件里两个节点同一个 GUID 时，照这个先后，后面的那个换新的。
+  3. **按颜色拆分出来的每一张、组烤成的那一张图层、删组删空之后补的那一张 = 发新的**。拆分之后源图层的 GUID 没了；烤组之后组的 GUID 没了（撤销回来的还是原来的）。大局图第 4 组的表里加了一行。
+  4. **读不了的节点**：读不了的 `<layer>`（src 不是 PNG）是图层，文件里有 GUID 就用，没有就发一个并写到带着的那个元素的 `weebpaint:guid` 上（元素别的地方不动）。不认识的元素一个字不改：它自己带 `weebpaint:guid` 就用它的，并且它的先占——别的节点和它重复时让开；它没有的话只在内存里发一个，不写进文件，每次打开不一样。
+  5. **读不了的 `<layer>` 的原文里的 `weebpaint:id` 还在**：那个元素是原样带着的，这一版只往上面加 GUID。读得了的节点上的 `weebpaint:id` 读了不理、不带着（它是这一版认识的名字，不进袋子），存一次就没了。
+  6. **内存里的整数 id 照读的先后从 1 发**（从下到上、组先于它的子节点），和文件里老的 `weebpaint:id` 无关。同一份文件两次打开 id 一样，但它不是身份：存的时候不写。
+  7. **编码器不自己发 GUID**：交来的节点没有 GUID、写法不对、和前面的重复时，那个节点不写 `weebpaint:guid`、像素文件叫 `data/layer-<第几个>.png`、经 `warn` 报一句，读的时候发新的（11-12 对没有 id 的层定的做法原样搬过来）。经 `PaintingWorkpiece.load` 进来的画每个节点都有 GUID（没给的、重复的在装载时发新的），所以画画自己的路不会走到这一条。
+  8. **发出来的新 GUID 撞上这份文件里已有的**：再发一个，直到不撞。
+  9. **打开时那一句只在有重复时说**（`ss.docDuplicateGuids`，四种语言，info 级、不自己收）。老画每个节点都没有 GUID、都发新的，这件事不出提示。
+  10. **同一个建画的脚本跑两次，存出来的字节不一样了**（新建的节点各发一个随机的 GUID）。同一份内容编两次字节一样，存 → 开 → 存字节一样，这两条没变。要逐字节重现一份画的调用方先 `setGuidSource(countingGuidSource(1))`。`test/full-painting-roundtrip.test.mjs` 第二条照这个改了。
+  11. 老画打开之后不存就关，下次打开发的是另一批 GUID。这一版文件里没有指着节点的地方，所以没有东西会断。
+- 测试：`test/ora-tree.test.mjs` 末尾加一组（GUID 的读写：照读、重复、写法不对、撞上、写的时候没有 GUID、两个标记）；`test/workpiece-layer-tree.test.mjs` 末尾加一组（「发新的」「不变」每种一条 + 装载）；`test/ora-ids.test.mjs` 里对 id 的几条改成对 GUID 的；`test/format-ora-unreadable.test.mjs` 加一条读不了的节点的 GUID；`test/format-samples.test.mjs` 的布局名单照读出来的 GUID 拼、语义快照里加了 GUID；`test/fixtures/format/ora-reencode-golden.json` 整份重冻（读的时候注入按先后数数的来源；重冻 = `UPDATE_ORA_REENCODE_GOLDEN=1` 跑 `test/ora-ids-unchanged.test.mjs`）。
+- **给三维的**：
+  - 内核文件多一个 `src/common/guid.ts`（在 `src/common` 里，名单不用改）。
+  - `layerIdPlan` 改名 `layerWritePlan`。`ViewUnreadable` 的构造多一个参数。
+  - 三维自己拼 `PaintingData` / `EncodeDoc` 的地方：不经 `PaintingWorkpiece.load` 直接交给编码器的节点要自己带 `guid`，不然每次存都是 `data/layer-<第几个>.png`、读回来 GUID 每次不一样。
+  - 三维的文件里要是存着画的图层的整数 id（指着哪一层），要换成 GUID：整数 id 现在每次打开照先后发，图层的先后一变就对不上。
+  - 要逐字节比两次建出来的画的测试，先注入 GUID 的来源（上面第 10 条）。
+- 没碰：号（还是 3.0.0）；本仓 `CLAUDE.md`；图层面板（这一刀没有界面）。`src/backend/format/layout.ts` 头上的目录表改了一行字。大局图第 4 组本来就是实线框，表里加了一行（上面第 3 条）。

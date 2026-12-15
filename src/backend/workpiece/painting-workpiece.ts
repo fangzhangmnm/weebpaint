@@ -20,21 +20,27 @@ import { FloatLayerComponent } from "./float-component.ts";
 import { PendingFill } from "./pending-fill.ts";
 import { PerspComponent, type PerspHost } from "./persp-component.ts";
 import { LayerPixels } from "../tiles/tile-layer.ts";
+import { isGuid, newGuid } from "../../common/guid.ts";
 
 // ---- 装载/导出的 plain data（解码器/编码器的唯一交换形；判别同 TreeNode："children" in n）----
 /** 节点上带着的（ORA 4 工单第 1 刀；意思见 layer-tree.ts 的 NodeCarried）。都可以没有。 */
 interface PaintingDataCarried { carried?: CarriedXml; unknownCompositeOp?: string }
-export interface PaintingDataLeaf extends PaintingDataCarried {
+/**
+ * 节点的身份（ORA 4 工单第 3 刀）：guid = 文件里的身份；id = 内存里的句柄，不进文件。
+ * 两个都可以不给：load 的时候没给 id 的照先后发；没给 guid、给的不是 GUID 的写法、和前面的节点重复的，发新的（exportData 交出来的每个节点都有）。
+ */
+interface PaintingDataIdentity { id?: number; guid?: string }
+export interface PaintingDataLeaf extends PaintingDataCarried, PaintingDataIdentity {
   id?: number; name: string; visible: boolean; opacity: number; mode: string;
   clippingMask: boolean; lockAlpha: boolean;
   pixels: { rect: Rect; bytes: Uint8ClampedArray } | null;
 }
-export interface PaintingDataGroup extends PaintingDataCarried {
+export interface PaintingDataGroup extends PaintingDataCarried, PaintingDataIdentity {
   id?: number; name: string; visible: boolean; opacity: number; mode: string;
   clippingMask: boolean; children: PaintingDataNode[];
 }
 /** 读不了的节点（ORA 4 工单第 2 刀；意思见 layer-tree.ts 的 TreeUnreadable）。判别："unreadable" in n，先于 "children" in n。 */
-export interface PaintingDataUnreadable { id?: number; unreadable: UnreadableStackNode }
+export interface PaintingDataUnreadable extends PaintingDataIdentity { unreadable: UnreadableStackNode }
 export type PaintingDataNode = PaintingDataLeaf | PaintingDataGroup | PaintingDataUnreadable;
 export interface PaintingData {
   width: number; height: number;
@@ -102,7 +108,7 @@ export class PaintingWorkpiece extends Workpiece {
       this.layerTree = new LayerTree({
         wp: this, tiles: this.layerTiles, maxLeaves: opts.tree.maxLeaves,
         initial: {
-          nodes: [{ id: 1, name: "Layer 1", visible: true, opacity: 1, mode: "source-over", clippingMask: false, lockAlpha: false, pixelsRef: ref0 }],
+          nodes: [{ id: 1, guid: newGuid(), name: "Layer 1", visible: true, opacity: 1, mode: "source-over", clippingMask: false, lockAlpha: false, pixelsRef: ref0 }],
           activeId: 1, referenceLayerId: null,
           width: opts.tree.width, height: opts.tree.height,
           xres: "72", yres: "72",   // 新建的画写 72；读进来的画照文件（load 整个换掉）
@@ -165,13 +171,13 @@ export class PaintingWorkpiece extends Workpiece {
     const tree = this._requireTree();
     const v = tree.view();
     const walk = (ns: readonly TreeNode[]): PaintingDataNode[] => ns.map((n): PaintingDataNode => {
-      if (isUnreadableNode(n)) return { id: n.id, unreadable: n.unreadable };
+      if (isUnreadableNode(n)) return { id: n.id, guid: n.guid, unreadable: n.unreadable };
       if (isGroupNode(n)) {
-        return { id: n.id, name: n.name, visible: n.visible, opacity: n.opacity, mode: n.mode, clippingMask: n.clippingMask, ...carriedOf(n), children: walk(n.children) };
+        return { id: n.id, guid: n.guid, name: n.name, visible: n.visible, opacity: n.opacity, mode: n.mode, clippingMask: n.clippingMask, ...carriedOf(n), children: walk(n.children) };
       }
       const b = this.layerTiles.contentBounds(n.id, true);
       return {
-        id: n.id, name: n.name, visible: n.visible, opacity: n.opacity, mode: n.mode,
+        id: n.id, guid: n.guid, name: n.name, visible: n.visible, opacity: n.opacity, mode: n.mode,
         clippingMask: n.clippingMask, lockAlpha: n.lockAlpha, ...carriedOf(n),
         pixels: b ? { rect: b, bytes: this.layerTiles.getRegion(n.id, b.x, b.y, b.w, b.h) } : null,
       };
@@ -200,17 +206,26 @@ export class PaintingWorkpiece extends Workpiece {
     };
     collectIds(nodes);
     const nextAuto = () => { while (usedIds.has(auto)) auto++; usedIds.add(auto); return auto; };
+    // GUID：一棵树里互不重复。按走法的先后（深度优先、组先于它的子节点），给的是 GUID 的写法而且前面没出现过 = 留着；别的发新的。
+    //   从文件读来的画在解码的时候已经处理过重复和没有的（ora.ts，并且报了一句），到这里每个都留着。
+    const seenGuids = new Set<string>();
+    const guidOf = (n: PaintingDataNode): string => {
+      const g = isGuid(n.guid) && !seenGuids.has(n.guid) ? n.guid : newGuid();
+      seenGuids.add(g);
+      return g;
+    };
     const walk = (ns: PaintingDataNode[]): TreeNode[] => ns.map((n): TreeNode => {
       const id = n.id ?? nextAuto();
-      if ("unreadable" in n) return { id, unreadable: n.unreadable };
+      const guid = guidOf(n);
+      if ("unreadable" in n) return { id, guid, unreadable: n.unreadable };
       if ("children" in n) {
-        return { id, name: n.name, visible: n.visible, opacity: n.opacity, mode: n.mode, clippingMask: n.clippingMask, ...carriedOf(n), children: walk(n.children) };
+        return { id, guid, name: n.name, visible: n.visible, opacity: n.opacity, mode: n.mode, clippingMask: n.clippingMask, ...carriedOf(n), children: walk(n.children) };
       }
       const lp = new LayerPixels(docW, docH);
       if (n.pixels) lp.putRegion(n.pixels.rect.x, n.pixels.rect.y, n.pixels.rect.w, n.pixels.rect.h, n.pixels.bytes);
       const ref = this.layerTiles.createTileset(lp);
       refs.push(ref);
-      return { id, name: n.name, visible: n.visible, opacity: n.opacity, mode: n.mode, clippingMask: n.clippingMask, lockAlpha: n.lockAlpha, ...carriedOf(n), pixelsRef: ref } satisfies TreeLeaf;
+      return { id, guid, name: n.name, visible: n.visible, opacity: n.opacity, mode: n.mode, clippingMask: n.clippingMask, lockAlpha: n.lockAlpha, ...carriedOf(n), pixelsRef: ref } satisfies TreeLeaf;
     });
     return { nodes: walk(nodes), refs };
   }

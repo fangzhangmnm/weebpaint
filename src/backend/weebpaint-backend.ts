@@ -293,8 +293,8 @@ export class WeebPaintBackend implements WeebPaintBackendInterface {
     // 读不了的节点不在这张表里（这张表 = 这一版读得了的图层和组）；要看它们走 unreadableNodes()。
     const walk = (ns: readonly TreeNode[]): BackendLayerNode[] => ns.flatMap((n): BackendLayerNode[] => isUnreadableNode(n) ? []
       : isGroupNode(n)
-      ? [{ id: n.id, name: n.name, visible: n.visible, opacity: n.opacity, mode: n.mode, clippingMask: n.clippingMask, children: walk(n.children) }]
-      : [{ id: n.id, name: n.name, visible: n.visible, opacity: n.opacity, mode: n.mode, clippingMask: n.clippingMask, lockAlpha: n.lockAlpha }]);
+      ? [{ id: n.id, guid: n.guid, name: n.name, visible: n.visible, opacity: n.opacity, mode: n.mode, clippingMask: n.clippingMask, children: walk(n.children) }]
+      : [{ id: n.id, guid: n.guid, name: n.name, visible: n.visible, opacity: n.opacity, mode: n.mode, clippingMask: n.clippingMask, lockAlpha: n.lockAlpha }]);
     return walk(this._wp2.layerTree!.view().nodes);
   }
 
@@ -302,12 +302,14 @@ export class WeebPaintBackend implements WeebPaintBackendInterface {
     this._guard();
     const out: BackendUnreadableNode[] = [];
     const walk = (ns: readonly TreeNode[], parentId: number | null): void => ns.forEach((n, index) => {
-      if (isUnreadableNode(n)) out.push({ id: n.id, parentId, index, why: n.unreadable.why, tag: n.unreadable.tag, name: n.unreadable.name, fileBytes: n.unreadable.files.reduce((s, f) => s + f.bytes.byteLength, 0) });
+      if (isUnreadableNode(n)) out.push({ id: n.id, guid: n.guid, parentId, index, why: n.unreadable.why, tag: n.unreadable.tag, name: n.unreadable.name, fileBytes: n.unreadable.files.reduce((s, f) => s + f.bytes.byteLength, 0) });
       else if (isGroupNode(n)) walk(n.children, n.id);
     });
     walk(this._wp2.layerTree!.view().nodes, null);
     return out;
   }
+
+  nodeIdByGuid(guid: string): number | null { this._guard(); return this._layers.idByGuid(guid); }
 
   isDirty(): boolean { this._guard(); return this._wp2.isDirty(); }
   markSaved(): void { this._guard(); this._wp2.markSaved(); }
