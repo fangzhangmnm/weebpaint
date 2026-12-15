@@ -325,9 +325,15 @@ export async function encodeDocToOra(doc: EncodeDoc, opts: EncodeOpts) {
     if (path === undefined) throw new Error(`encodeDocToOra: layer "${L.name}" (GUID ${String(L.guid)}) has no pixel path in the layer plan; refusing to write a layer whose pixels could not be read back`);
     entries.push({ path, data: png });
   }
-  // 读不了的节点指着的文件：原路径原样。已经写过的路径不写第二遍（指着 stack.xml 这种写端自己的名字的，文件里有那个名字就够了）。
+  // 读不了的节点指着的文件：原路径原样。已经写过的路径不写第二遍（指着 stack.xml 这种写端自己的名字的，文件里有那个名字就够了）；
+  //   这一次下面还要写的路径（录像、参考目录、desk）也不写：同一个路径写两份 = zip 打包抛、这幅画存不上。那个路径上留这一版写的那一份。
+  const writtenBelow = new Set<string>([
+    ...(opts.timelapse ? [TIMELAPSE_JSON_PATH, ...(opts.timelapse.mp4.length > 0 ? [TIMELAPSE_MP4_PATH] : [])] : []),
+    ...(opts.referenceFiles?.keys() ?? []),
+    ...(opts.desk instanceof Uint8Array || (opts.desk && typeof opts.desk === "object") ? [DESK_PATH] : []),
+  ]);
   for (const f of unreadableFiles(doc.layers)) {
-    if (!entries.some((e) => e.path === f.path)) entries.push({ path: f.path, data: f.bytes });
+    if (!writtenBelow.has(f.path) && !entries.some((e) => e.path === f.path)) entries.push({ path: f.path, data: f.bytes });
   }
 
   // timelapse 录像：mp4 是大块 → 中部（layer 之后）；和 json 同住 .weebpaint/timelapse/。

@@ -277,4 +277,30 @@ describe("整份 .ora · 读不了的图层只拒读这一层；没人认领的 
     const dec = await decodeOraToPainting(new Blob([out]));
     eq(dec.data.nodes.length, 1); eq(dec.data.nodes[0].guid, GA); eq([...dec._extraEntries.keys()].join(), `data/${GA}.png`);
   });
+
+  it("读不了的图层指着这一版自己会写的文件（desk、录像的 json、参考目录里的）：存得上，那个路径只有一份，是这一版写的那一份；再开还是读不了的节点", async () => {
+    const DESK = ".weebpaint/workbench/editor-state.json", TL = ".weebpaint/timelapse/timelapse.json", REF = ".weebpaint/references/manifest.json";
+    for (const path of [DESK, TL, REF]) {
+      const u = { xml: `<layer name="u" src="${path}"/>`, why: "layer-source-not-png", tag: "layer", name: "u", files: [{ path, bytes: BIN }] };
+      const doc = paintingDataToEncodeDoc({ width: 4, height: 4, activeId: 1, nodes: [leaf(1, "a"), { id: 2, guid: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", unreadable: u }] });
+      const mine = utf8(`{"version":1}`);
+      const out = await toBytes(await encodeDocToOra(doc, {
+        whenNoMergedImage: "write-transparent-placeholder", wroteWith: "t",
+        ...(path === DESK ? { desk: mine } : {}),
+        ...(path === TL ? { timelapse: { json: `{"version":1}`, mp4: new Uint8Array(0) } } : {}),
+        ...(path === REF ? { referenceFiles: new Map([[REF, mine]]) } : {}),
+      }));
+      const list = await names(out);
+      eq(list.filter((n) => n === path).length, 1, path);
+      eq(list[list.length - 1], "Thumbnails/thumbnail.png");
+      assert(same((await zipUnpack(new Blob([out])))[path], mine), `${path}: 这一版写的那一份`);
+      const dec = await decodeOraToPainting(new Blob([out]));
+      eq(dec._unreadableNodes.length, 1, path);
+    }
+    // 这一次不写那个文件（没有 desk）：读不了的图层带着的那一份照旧写回
+    const u = { xml: `<layer name="u" src="${DESK}"/>`, why: "layer-source-not-png", tag: "layer", name: "u", files: [{ path: DESK, bytes: BIN }] };
+    const doc = paintingDataToEncodeDoc({ width: 4, height: 4, activeId: 1, nodes: [leaf(1, "a"), { id: 2, guid: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", unreadable: u }] });
+    const out = await toBytes(await encodeDocToOra(doc, { whenNoMergedImage: "write-transparent-placeholder", wroteWith: "t" }));
+    assert(same((await zipUnpack(new Blob([out])))[DESK], BIN));
+  });
 });
