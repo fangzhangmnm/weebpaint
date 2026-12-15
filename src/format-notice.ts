@@ -10,7 +10,7 @@
 // edited by Claude Opus 5.5 2026-10-21（F-69：加 part-too-new 一类）
 import { note as diagNote } from "./diag-log.ts";
 
-export type FormatNoticeKind = "newer-minor" | "part-too-new" | "newer-app";
+export type FormatNoticeKind = "newer-minor" | "part-too-new" | "newer-app" | "unknown-blend";
 let _sink: ((kind: FormatNoticeKind, msg: string, part: string) => void) | null = null;
 let _message: (kind: FormatNoticeKind, part: string) => string = () => "";
 const _said = new Set<string>();   // `${kind}:${part}`——part-too-new 按部位分句（desk 说设置、references 说参考），各说一次
@@ -34,6 +34,11 @@ export function noteNewerMinor(part: string, fileStamp: string, appStamp: string
 export function noteNewerApp(writer: string, app: string): void {
   diagNote("format", `written by a newer app (${writer}; this is ${app}): stack.xml extensions this version does not know would be lost on save — confirm before any write`);
   say("newer-app");
+}
+/** 这张画里有图层用了这一版不认识的混合模式（stack.xml 的 composite-op）：那些图层显示成正常，原文带着存回。这张画第一次 = 说一句。 */
+export function noteUnknownBlendModes(ops: readonly string[]): void {
+  diagNote("format", `layers use blend modes this app does not know (${ops.join(", ")}): composited as normal, original composite-op carried back on save`);
+  say("unknown-blend");
 }
 /** 某个子结构的 major 比本版新（desk / 录像 / 参考清单）：那部分按默认显示、原字节带着存回。这张画第一次 = 说一句。 */
 export function noteTooNewPart(part: string, fileStamp: string, appStamp: string): void {

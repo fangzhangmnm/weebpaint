@@ -221,3 +221,24 @@
 - clip：只有一套，curve = 指着谁 + 一串 key + 插值方式；照谁的格式到时候调研。rig：独立的文件，引用画、不改画。
 - SVG 图层（文字、矢量）：做文字工具时设计。
 - 三维的版本号规则里这一版没搬的：每样东西自己的号、照内容算的号、改名表的那套登记和守卫、发正式版时拿前后两次的登记比。`layout.ts` 里老布局的那几条搬动、desk 的迁移链照旧，是家规「文件就是语义」一节记着的欠账，不在这一页。
+
+## 第 1 刀做出来的样子
+
+> 2026-12-15 Claude Fable 5.2 · worktree `.claude/worktrees/ora4`（分支 `ora4`，从 main `e6a989ee` = v0.14.98 开）· 没推开发版、没升版本号（照第〇节：第 1–6 刀合回 main 的那一次才出门）
+
+- 跑了：`npm test` 全套 1864 过、1 红（红的是总账 lint 的一条指针 `../ai-docs/…`，worktree 里路径找不到，主文件夹里不红）；内核那一组（`test/run-kernel.mjs`）全过；`tsc --noEmit` 过。GL smoke 没跑（这一刀不碰合成）。`api/` 没重打（合回 main 时打）。
+- 数据：节点上多两个可以没有的键 `carried`（袋子 = `{ attrs, children }`）、`unknownCompositeOp`；整幅画多 `xres`、`yres`（原文的字符串）、`stackXmlCarried`（`<image>` 的袋子、根 `<stack>` 之前的子元素、根 `<stack>` 的全部属性）。`TreeJson`、`PaintingData`、活的视图（`ViewLeaf` / `ViewGroup` / `PaintingView`）、编码器的 `EncodeDoc` 四处同名。
+- 和第四节写的不一样、或者第四节没写到的（都是 Claude Fable 5.2 定的，user 没逐条批）：
+  1. **「原样」是 XML 内容一样，不是字节一样**：子元素读进来之后重新写成文字（属性的先后、值、里面的文字和嵌套都在；引号的写法、自闭合的写法、标签里的空白照这个程序的写法）。写出来的再读再写一个字不变。元素之间的注释、空白不带。
+  2. **根 `<stack>` 的属性整个带着**（包括 `name`、`x`、`y`、`opacity`）：这一版对根 `<stack>` 一个属性都不读。文件里根 `<stack>` 没有 `name` 就不加；新建的画写 `name="root"`。
+  3. **图层组上声明的前缀**（`xmlns:…`）：组里的节点的袋子用到了、自己又没声明的，读的时候把声明补进那个节点自己的袋子。不补的话，把这个节点挪出组再存，文件里就有一个没声明的前缀，整份 `stack.xml` 解析失败。`<image>` 和根 `<stack>` 上的声明跟着它们自己，不动。
+  4. **袋子里有这一版认识的名字 = 写的时候抛**（写出去是同一个属性两次，文件读不回）。读的时候不会收进这种名字；能造出来的只有手写 `PaintingData` 的调用方。
+  5. **按颜色拆分**：拆出来的每一张都带一份源图层的袋子和不认识的混合模式的原文（和复制同一个做法）。**组烤成一张图层**：组的袋子不带过去（`<stack>` 上的属性不搬到 `<layer>` 上），不认识的混合模式的原文跟着（混合模式是继承的）。**向下合并**：留下的那一层混合模式改成正常，原文拿掉。
+  6. 旧前缀 `webpaint:` 的已知属性（改名前的）照旧读了写成 `weebpaint:`，不进袋子；`xmlns:webpaint` 的声明进 `<image>` 的袋子带着。
+  7. 没名字的图层在图层面板上显示 `doc.layerName` 那个词（图层 / Layer / レイヤー），不是固定的「Layer」。别处（状态栏的句子、PSD 导出的图层名）拿到的是空的名字，没改。
+  8. 不认识的混合模式那一句提示：info 级、不自己收（`ss.docUnknownBlend`，四种语言）。解码的结果多 `_unknownCompositeOps`（原文的名单），壳照它说。
+  9. `xres` / `yres` 新建时的 72 写在三处建新画的地方（`PaintingWorkpiece` 出生的那一份、`session-state` 的两个新建、无头后端的 `blank` / 从一张图新建），不是编码器里的默认。
+- 测试：`test/format-stack-xml-unknown.test.mjs` 整个重写（「丢」→「在」+ 位置 + 欠的几样 + 整份 .ora 经无头后端打开、加一层、再存）；`test/workpiece-layer-tree.test.mjs` 末尾加一组（袋子在改名、移动、改像素、复制、删除、撤销、换混合模式、拆分、烤组之后的去向）；`test/format-samples.test.mjs` 那条「重写后 future-layer-flag 没了」改成「还在」；`test/fixtures/format/ora-reencode-golden.json` 里 `future-app/newer-app-same-format` 一份重冻（多了带着的那个属性），别的样本再编出来一个字节没变。
+- 测试用的 XML 垫片 `test/xml-shim.mjs` 多了三样：`attributes`、`childNodes`（元素和文字）、数字字符引用。内核读 `stack.xml` 现在要这几样 DOM 接口（浏览器的 `DOMParser` 本来就有）。**给三维的**：收内核时垫片一起收（它在内核测试的 helpers 名单里）。
+- 没碰：号（还是 3.0.0）、`session-state` 的第二层、`migrate.ts` 头和本仓 `CLAUDE.md`「持久化立宪」里「同 major 内不准往 stack.xml 加东西」那几句（都在第 5 刀）。大局图里这一刀讲的几处本来就是实线框，没改图。
+- `<stack>` 里面既不是 `<layer>` 也不是 `<stack>` 的元素（包括根 `<stack>` 里的）这一刀之后还是丢，第 2 刀接。

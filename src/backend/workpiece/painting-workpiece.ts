@@ -14,7 +14,7 @@
 
 import { Workpiece, type WorkpieceOpts, type CollectorComponent } from "./workpiece.ts";
 import { LayerTiles, type TilesHost, type Rect } from "./layer-tiles.ts";
-import { LayerTree, isGroupNode, type TreeJson, type TreeNode, type TreeLeaf } from "./layer-tree.ts";
+import { LayerTree, isGroupNode, type TreeJson, type TreeNode, type TreeLeaf, type CarriedXml, type StackXmlCarried } from "./layer-tree.ts";
 import { SelectionComponent } from "./selection-component.ts";
 import { FloatLayerComponent } from "./float-component.ts";
 import { PendingFill } from "./pending-fill.ts";
@@ -22,12 +22,14 @@ import { PerspComponent, type PerspHost } from "./persp-component.ts";
 import { LayerPixels } from "../tiles/tile-layer.ts";
 
 // ---- 装载/导出的 plain data（解码器/编码器的唯一交换形；判别同 TreeNode："children" in n）----
-export interface PaintingDataLeaf {
+/** 节点上带着的（ORA 4 工单第 1 刀；意思见 layer-tree.ts 的 NodeCarried）。都可以没有。 */
+interface PaintingDataCarried { carried?: CarriedXml; unknownCompositeOp?: string }
+export interface PaintingDataLeaf extends PaintingDataCarried {
   id?: number; name: string; visible: boolean; opacity: number; mode: string;
   clippingMask: boolean; lockAlpha: boolean;
   pixels: { rect: Rect; bytes: Uint8ClampedArray } | null;
 }
-export interface PaintingDataGroup {
+export interface PaintingDataGroup extends PaintingDataCarried {
   id?: number; name: string; visible: boolean; opacity: number; mode: string;
   clippingMask: boolean; children: PaintingDataNode[];
 }
@@ -37,7 +39,21 @@ export interface PaintingData {
   activeId?: number | null;
   referenceLayerId?: number | null;
   nodes: PaintingDataNode[];
+  /** <image> 的 xres / yres 原文；没有 = 不写进文件。 */
+  xres?: string;
+  yres?: string;
+  /** <image> 和根 <stack> 上带着的。 */
+  stackXmlCarried?: StackXmlCarried;
 }
+const carriedOf = (n: { carried?: CarriedXml; unknownCompositeOp?: string }): PaintingDataCarried => ({
+  ...(n.carried ? { carried: n.carried } : {}),
+  ...(n.unknownCompositeOp !== undefined ? { unknownCompositeOp: n.unknownCompositeOp } : {}),
+});
+const docCarriedOf = (d: { xres?: string; yres?: string; stackXmlCarried?: StackXmlCarried }): { xres?: string; yres?: string; stackXmlCarried?: StackXmlCarried } => ({
+  ...(d.xres !== undefined ? { xres: d.xres } : {}),
+  ...(d.yres !== undefined ? { yres: d.yres } : {}),
+  ...(d.stackXmlCarried ? { stackXmlCarried: d.stackXmlCarried } : {}),
+});
 
 /** 无 app（node 测试）时的内存 persp host：只承接快照互换，无 remap 数学。 */
 function memoryPerspHost(): PerspHost {
@@ -87,6 +103,7 @@ export class PaintingWorkpiece extends Workpiece {
           nodes: [{ id: 1, name: "Layer 1", visible: true, opacity: 1, mode: "source-over", clippingMask: false, lockAlpha: false, pixelsRef: ref0 }],
           activeId: 1, referenceLayerId: null,
           width: opts.tree.width, height: opts.tree.height,
+          xres: "72", yres: "72",   // 新建的画写 72；读进来的画照文件（load 整个换掉）
         },
       });
       this.layerTiles.releaseTileset(ref0);   // json 已收养——净移交
@@ -129,6 +146,7 @@ export class PaintingWorkpiece extends Workpiece {
         activeId: data.activeId ?? firstLeaf(built.nodes),
         referenceLayerId: data.referenceLayerId ?? null,
         width: data.width, height: data.height,
+        ...docCarriedOf(data),
       });
     } finally {
       for (const r of created) this.layerTiles.releaseTileset(r);   // 新根已收养——净移交
@@ -145,12 +163,12 @@ export class PaintingWorkpiece extends Workpiece {
     const v = tree.view();
     const walk = (ns: readonly TreeNode[]): PaintingDataNode[] => ns.map((n) => {
       if (isGroupNode(n)) {
-        return { id: n.id, name: n.name, visible: n.visible, opacity: n.opacity, mode: n.mode, clippingMask: n.clippingMask, children: walk(n.children) };
+        return { id: n.id, name: n.name, visible: n.visible, opacity: n.opacity, mode: n.mode, clippingMask: n.clippingMask, ...carriedOf(n), children: walk(n.children) };
       }
       const b = this.layerTiles.contentBounds(n.id, true);
       return {
         id: n.id, name: n.name, visible: n.visible, opacity: n.opacity, mode: n.mode,
-        clippingMask: n.clippingMask, lockAlpha: n.lockAlpha,
+        clippingMask: n.clippingMask, lockAlpha: n.lockAlpha, ...carriedOf(n),
         pixels: b ? { rect: b, bytes: this.layerTiles.getRegion(n.id, b.x, b.y, b.w, b.h) } : null,
       };
     });
@@ -158,6 +176,7 @@ export class PaintingWorkpiece extends Workpiece {
       width: v.width, height: v.height,
       activeId: v.activeId, referenceLayerId: v.referenceLayerId,
       nodes: walk(v.nodes),
+      ...docCarriedOf(v),
     };
   }
 
@@ -180,13 +199,13 @@ export class PaintingWorkpiece extends Workpiece {
     const walk = (ns: PaintingDataNode[]): TreeNode[] => ns.map((n): TreeNode => {
       const id = n.id ?? nextAuto();
       if ("children" in n) {
-        return { id, name: n.name, visible: n.visible, opacity: n.opacity, mode: n.mode, clippingMask: n.clippingMask, children: walk(n.children) };
+        return { id, name: n.name, visible: n.visible, opacity: n.opacity, mode: n.mode, clippingMask: n.clippingMask, ...carriedOf(n), children: walk(n.children) };
       }
       const lp = new LayerPixels(docW, docH);
       if (n.pixels) lp.putRegion(n.pixels.rect.x, n.pixels.rect.y, n.pixels.rect.w, n.pixels.rect.h, n.pixels.bytes);
       const ref = this.layerTiles.createTileset(lp);
       refs.push(ref);
-      return { id, name: n.name, visible: n.visible, opacity: n.opacity, mode: n.mode, clippingMask: n.clippingMask, lockAlpha: n.lockAlpha, pixelsRef: ref } satisfies TreeLeaf;
+      return { id, name: n.name, visible: n.visible, opacity: n.opacity, mode: n.mode, clippingMask: n.clippingMask, lockAlpha: n.lockAlpha, ...carriedOf(n), pixelsRef: ref } satisfies TreeLeaf;
     });
     return { nodes: walk(nodes), refs };
   }

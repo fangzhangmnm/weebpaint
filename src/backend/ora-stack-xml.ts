@@ -9,8 +9,16 @@
 //   叶 Layer：{ isGroup:false, id, name, visible, opacity, mode, clippingMask, lockAlpha, bboxX, bboxY }
 //   组 LayerGroup：{ isGroup:true, id, name, visible, opacity, mode, clippingMask, children:[] }
 // 写入端额外读 doc.activeId / doc.referenceLayerId 决定 active / reference 标记。
+//
+// 带着（ORA 4 工单第 1 刀，2026-12-15）：<image>、根 <stack>、<stack>、<layer> 上这一版不读的属性，<image> 下面和 <layer> 里面
+//   这一版不读的子元素，读的时候原样收进那个节点的袋子（CarriedXml），写的时候写回原来的元素上 / 原来的父元素里。
+//   认识的属性永远由程序自己写，袋子里不许有认识的名字（写的时候查，有 = 抛）。
+//   <stack> 里面既不是 <layer> 也不是 <stack> 的元素占着图层栈里的一个位置，归第 2 刀，这里还不带。
+//   需要的 DOM 接口：getAttribute、children、attributes（name / value）、childNodes（nodeType / nodeValue）、tagName。
 
 import { FORMAT, readOraStamp, type Stamp } from "./format/migrate.ts";   // 格式版本纪律：ora 的拍子 SSoT
+import type { CarriedXml, StackXmlCarried } from "./workpiece/layer-tree.ts";
+export type { CarriedXml, StackXmlCarried };
 
 // 写入端读到的节点 / doc 的最小结构（doc.js 本体仍未类型化）。
 export interface OraNode {
@@ -25,6 +33,10 @@ export interface OraNode {
   bboxX?: number;
   bboxY?: number;
   lockAlpha?: boolean;
+  /** 这个节点上这一版不读的属性和子元素，原样写回。 */
+  carried?: CarriedXml;
+  /** 这一版不认识的 composite-op 的原文：有 = 写它（合成时这一层当正常）。 */
+  unknownCompositeOp?: string;
 }
 export interface OraDoc {
   layers: readonly OraNode[];
@@ -32,6 +44,11 @@ export interface OraDoc {
   height: number;
   activeId?: number | null;
   referenceLayerId?: number | null;
+  /** <image> 的 xres / yres 原文；没有 = 不写。 */
+  xres?: string;
+  yres?: string;
+  /** <image> 和根 <stack> 上带着的；没有 = <image> 上什么都不多写，根 <stack> 写 name="root"。 */
+  stackXmlCarried?: StackXmlCarried;
 }
 
 // 读取端产出的 spec 节点（id 可能为 null：旧 .ora 无 weebpaint:id，decode 时再发新 id）。
@@ -43,6 +60,10 @@ interface ParsedCommon {
   mode: string;
   clippingMask: boolean;
   isActive: boolean;
+  /** 这一版不读的属性和子元素；都没有 = 不带这个键。 */
+  carried?: CarriedXml;
+  /** 这一版不认识的 composite-op 的原文（这时 mode 是 "source-over"）；认识 = 不带这个键。 */
+  unknownCompositeOp?: string;
 }
 export type ParsedNode =
   | (ParsedCommon & { isGroup: true; children: ParsedNode[] })
@@ -53,6 +74,75 @@ const XML_ENT: Record<string, string> = {
 };
 function escapeXml(s: string): string {
   return String(s).replace(/[<>&"']/g, (c) => XML_ENT[c]);
+}
+// 带着的属性值 / 文字：除了五个符号，Tab、换行、回车写成字符引用（照原字写的话，下一次读的时候 XML 的属性值规范化会把它们变成空格）。
+const charRef = (c: string): string => `&#${c.charCodeAt(0)};`;
+function escapeCarriedAttr(s: string): string {
+  return escapeXml(s).replace(/[\t\n\r]/g, charRef);
+}
+function escapeCarriedText(s: string): string {
+  return String(s).replace(/[<>&]/g, (c) => XML_ENT[c]).replace(/\r/g, charRef);
+}
+
+// ---- 带着：这一版认识的属性名（别的都进袋子）----
+// 私有属性两个前缀都算认识：weebpaint:*（现在写的）和 webpaint:*（2026-08-20 改名前的，读的时候兜底、写的时候写成 weebpaint:*）。
+const wpNames = (names: readonly string[]): string[] => names.flatMap((n) => [`weebpaint:${n}`, `webpaint:${n}`]);
+const KNOWN_IMAGE_ATTRS: ReadonlySet<string> = new Set(["version", "w", "h", "xres", "yres", "xmlns:weebpaint", ...wpNames(["format", "format-minor", "format-patch", "wrote-with"])]);
+const KNOWN_GROUP_ATTRS: ReadonlySet<string> = new Set(["name", "opacity", "visibility", "composite-op", "isolation", "x", "y", ...wpNames(["id", "clipping", "active"])]);
+const KNOWN_LAYER_ATTRS: ReadonlySet<string> = new Set(["name", "src", "x", "y", "opacity", "visibility", "composite-op", ...wpNames(["id", "clipping", "active", "lock-alpha", "reference"])]);
+
+type AttrPair = readonly [string, string];
+function attrPairs(el: Element): AttrPair[] {
+  const out: AttrPair[] = [];
+  const as = el.attributes;
+  for (let i = 0; i < as.length; i++) out.push([as[i].name, as[i].value]);
+  return out;
+}
+const prefixOf = (qname: string): string | null => { const i = qname.indexOf(":"); return i > 0 ? qname.slice(0, i) : null; };
+/** 一个元素（连同它里面的）→ XML 文字。scope = 走到这里已经声明过的前缀；用到了没声明的前缀就记进 used。 */
+function serializeElement(el: Element, declared: ReadonlySet<string>, used: Set<string>): string {
+  const attrs = attrPairs(el);
+  const here = new Set(declared);
+  for (const [k] of attrs) if (k.startsWith("xmlns:")) here.add(k.slice(6));
+  const note = (qname: string): void => { const p = prefixOf(qname); if (p !== null && p !== "xmlns" && p !== "xml" && !here.has(p)) used.add(p); };
+  const tag = el.tagName;
+  note(tag);
+  let s = `<${tag}`;
+  for (const [k, v] of attrs) { note(k); s += ` ${k}="${escapeCarriedAttr(v)}"`; }
+  let inner = "";
+  const kids = el.childNodes;
+  for (let i = 0; i < kids.length; i++) {
+    const k = kids[i];
+    if (k.nodeType === 1) inner += serializeElement(k as Element, here, used);
+    else if (k.nodeType === 3) inner += escapeCarriedText(k.nodeValue ?? "");
+    else if (k.nodeType === 4) inner += `<![CDATA[${k.nodeValue ?? ""}]]>`;
+    else if (k.nodeType === 8) inner += `<!--${k.nodeValue ?? ""}-->`;
+  }
+  return inner === "" ? `${s}/>` : `${s}>${inner}</${tag}>`;
+}
+/**
+ * 收一个元素的袋子：known 以外的属性 + childFilter 放行的子元素。
+ * groupNs = 外面的图层组（不算根 <stack>、不算 <image>）上声明的前缀 → 网址：袋子里用到了、自己又没声明的，把声明补进袋子的属性里——
+ *   节点挪出那个组之后袋子里的前缀还有声明（没有声明的前缀 = 整份 stack.xml 解析失败）。<image> 和根 <stack> 上的声明跟着它们自己的袋子，不动。
+ */
+function collectCarried(el: Element, known: ReadonlySet<string>, carryChild: ((c: Element) => boolean) | null, groupNs: ReadonlyMap<string, string>): CarriedXml | undefined {
+  const attrs: AttrPair[] = attrPairs(el).filter(([k]) => !known.has(k));
+  const own = new Set<string>();
+  for (const [k] of attrs) if (k.startsWith("xmlns:")) own.add(k.slice(6));
+  const used = new Set<string>();
+  for (const [k] of attrs) { const p = prefixOf(k); if (p !== null && p !== "xmlns" && p !== "xml" && !own.has(p)) used.add(p); }
+  const children: string[] = [];
+  if (carryChild) for (const c of [...el.children]) if (carryChild(c)) children.push(serializeElement(c, own, used));
+  for (const p of used) { const uri = groupNs.get(p); if (uri !== undefined) attrs.push([`xmlns:${p}`, uri]); }
+  return attrs.length || children.length ? { attrs, children } : undefined;
+}
+/** 袋子里的属性 → ` k="v"` 一串；里面有这一版认识的名字 = 抛（写出去就是同一个属性两次，整份文件读不回）。 */
+function carriedAttrsXml(c: CarriedXml | undefined, known: ReadonlySet<string>, where: string): string[] {
+  if (!c) return [];
+  return c.attrs.map(([k, v]) => {
+    if (known.has(k)) throw new Error(`buildStackXml: carried attribute "${k}" on ${where} is one this version writes itself; refusing to write the same attribute twice`);
+    return `${k}="${escapeCarriedAttr(v)}"`;
+  });
 }
 
 // ---- canvas composite mode ↔ ORA composite-op ----
@@ -80,6 +170,8 @@ const ORA_TO_MODE: Record<string, string> = Object.fromEntries(
 export function canvasModeFromOra(op: string): string {
   return ORA_TO_MODE[op] || "source-over";
 }
+/** 这一版认不认识这个 composite-op。 */
+export function knownOraCompositeOp(op: string): boolean { return Object.prototype.hasOwnProperty.call(ORA_TO_MODE, op); }
 
 // 私有扩展 schema 版本（0.10.0 起写入 weebpaint:format；与 app 版本解耦，只在**格式**变更时 bump）：
 //   1 = 首个显式版本（= 改名前隐式格式：id/clipping/active/lock-alpha/reference/wrote-with + sidecar 三件）。
@@ -91,8 +183,8 @@ export function canvasModeFromOra(op: string): string {
 //   旧文件无此属性 → 读端按 0 处理（完全可读）。
 // 2026-10-21 起三级拍子（家族格式版本纪律，F-69）：weebpaint:format 照旧是 major（老读者只认它），另加 weebpaint:format-minor /
 //   weebpaint:format-patch（缺 = 0）。SSoT = backend/format/migrate.ts FORMAT.ora；判决（major 新 → 整张只读、minor 新 → 提示一次）在 session-state。
-//   嵌在 stack.xml 已知元素里的未知属性 / 子元素**不直通**（读一次写一次就没了；test/format-stack-xml-unknown.test.mjs 钉住）——
-//   同 major 内不准往这里加新东西，新东西请放 `.weebpaint/` 下的新 entry（那里直通）；兜底 = session-state「较新 app 写的画 → 覆盖前确认」。
+//   2026-12-15（ORA 4 工单第 1 刀）：嵌在 stack.xml 里的未知属性 / 子元素带着了（见文件头；test/format-stack-xml-unknown.test.mjs）。
+//   号还是 3，「同 major 内不准往这里加新东西」和 session-state「较新 app 写的画 → 覆盖前确认」要到第 5 刀翻到 4.0.0 时才改。
 export const ORA_FORMAT_VERSION = FORMAT.ora.major;
 
 // ---- 写：doc 树 → stack.xml 字符串 ----
@@ -140,11 +232,13 @@ function nodeToXml(node: OraNode, doc: OraDoc, indent: number, ctx: XmlCtx): str
   //   「选中」「参考」两个标记只认可用的 id（以前 activeId === node.id 两边都是 undefined 也算选中）。重复的 id 也算不可用（layerIdPlan）。
   const idOk = ctx.plan.usable.has(node);
   if (!idOk) ctx.warn?.(`ora: layer "${node.name}" has ${ctx.plan.why.get(node) ?? "no usable id"}; written without weebpaint:id (it gets a fresh id when read)`);
+  // 名字是空的（文件里没有 name）= 不写这个属性；界面上显示的兜底名不进文件。
+  const nameAttr = node.name ? [`name="${escapeXml(node.name)}"`] : [];
   const common = [
-    `name="${escapeXml(node.name)}"`,
     `opacity="${(node.opacity ?? 1).toFixed(4)}"`,
     `visibility="${node.visible ? "visible" : "hidden"}"`,
-    `composite-op="${oraCompositeOp(node.mode || "source-over")}"`,
+    // 这一版不认识的混合模式：原文写回（合成时当正常；人在界面上换过混合模式之后这个键就没了，写新的）。
+    `composite-op="${node.unknownCompositeOp ? escapeXml(node.unknownCompositeOp) : oraCompositeOp(node.mode || "source-over")}"`,
     ...(idOk ? [`weebpaint:id="${node.id}"`] : []),
     ...(node.clippingMask ? [`weebpaint:clipping="true"`] : []),
     ...(idOk && doc.activeId === node.id ? [`weebpaint:active="true"`] : []),
@@ -155,8 +249,10 @@ function nodeToXml(node: OraNode, doc: OraDoc, indent: number, ctx: XmlCtx): str
     //   隔离 ⟺ isolation="isolate" ‖ opacity<1 ‖ composite-op≠svg:src-over；非隔离时 composite-op 被忽略。
     //   映射：穿透 → src-over + isolation="auto"；正常(隔离) → src-over + isolation="isolate"；其它混合模式 → svg:<mode>。
     const groupAttrs = [
+      ...nameAttr,
       ...common,
       `isolation="${node.mode === "pass-through" ? "auto" : "isolate"}"`,
+      ...carriedAttrsXml(node.carried, KNOWN_GROUP_ATTRS, `group "${node.name}"`),
     ];
     // children top-first（与 spec 一致）：同级倒序输出。
     const ch = node.children || [];
@@ -168,15 +264,19 @@ function nodeToXml(node: OraNode, doc: OraDoc, indent: number, ctx: XmlCtx): str
     return `${pad}<stack ${groupAttrs.join(" ")}>${inner}</stack>`;
   }
   const attrs = [
-    common[0],                                  // name
+    ...nameAttr,
     `src="${leafPathOrThrow(ctx, node)}"`,
     `x="${node.bboxX}"`,
     `y="${node.bboxY}"`,
-    ...common.slice(1),                          // opacity/visibility/composite-op/id/clipping/active
+    ...common,                                   // opacity/visibility/composite-op/id/clipping/active
     ...(node.lockAlpha ? [`weebpaint:lock-alpha="true"`] : []),
     ...(idOk && doc.referenceLayerId === node.id ? [`weebpaint:reference="true"`] : []),
+    ...carriedAttrsXml(node.carried, KNOWN_LAYER_ATTRS, `layer "${node.name}"`),
   ];
-  return `${pad}<layer ${attrs.join(" ")} />`;
+  // 带着的子元素写回这个 <layer> 里面，一个一行；没有 = 照旧自闭合。
+  const kids = node.carried?.children ?? [];
+  if (kids.length === 0) return `${pad}<layer ${attrs.join(" ")} />`;
+  return `${pad}<layer ${attrs.join(" ")}>\n${kids.map((k) => `${pad}  ${k}`).join("\n")}\n${pad}</layer>`;
 }
 
 export function buildStackXml(doc: OraDoc, wroteWithVersion = "", warn?: (msg: string) => void): string {
@@ -191,12 +291,20 @@ export function buildStackXml(doc: OraDoc, wroteWithVersion = "", warn?: (msg: s
   // 用途：读取端若发现比自己版本高 → 警告（避免旧版客户端静默吃掉新版图层属性）
   // 论证见 conversation v71→v72。
   const wroteWith = wroteWithVersion;
+  // xres / yres：文件里是什么就写什么，没有就不写（新建的画由建它的地方给 72）。
+  const res = `${doc.xres !== undefined ? ` xres="${escapeCarriedAttr(doc.xres)}"` : ""}${doc.yres !== undefined ? ` yres="${escapeCarriedAttr(doc.yres)}"` : ""}`;
+  const sc = doc.stackXmlCarried;
+  const imageCarried = carriedAttrsXml(sc?.image, KNOWN_IMAGE_ATTRS, "<image>").map((a) => ` ${a}`).join("");
+  // 根 <stack> 的属性整个带着（这一版一个都不读）；没有带着的（新建的画）= name="root"。
+  const rootAttrs = sc ? sc.rootStackAttrs.map(([k, v]) => ` ${k}="${escapeCarriedAttr(v)}"`).join("") : ` name="root"`;
+  const before = (sc?.imageChildrenBeforeRootStack ?? []).map((k) => `  ${k}\n`).join("");
+  const after = (sc?.image?.children ?? []).map((k) => `  ${k}\n`).join("");
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<image version="0.0.3" w="${doc.width}" h="${doc.height}" xres="72" yres="72" xmlns:weebpaint="https://github.com/fangzhangmnm/weebpaint/ns" weebpaint:format="${FORMAT.ora.major}" weebpaint:format-minor="${FORMAT.ora.minor}" weebpaint:format-patch="${FORMAT.ora.patch}" weebpaint:wrote-with="${escapeXml(wroteWith)}">
-  <stack name="root">
+<image version="0.0.3" w="${doc.width}" h="${doc.height}"${res} xmlns:weebpaint="https://github.com/fangzhangmnm/weebpaint/ns" weebpaint:format="${FORMAT.ora.major}" weebpaint:format-minor="${FORMAT.ora.minor}" weebpaint:format-patch="${FORMAT.ora.patch}" weebpaint:wrote-with="${escapeXml(wroteWith)}"${imageCarried}>
+${before}  <stack${rootAttrs}>
 ${nodes.join("\n")}
   </stack>
-</image>
+${after}</image>
 `;
   return xml;
 }
@@ -215,20 +323,29 @@ function wpAttr(el: Element, name: string): string | null {
 }
 // 单 DOM 元素 → spec（递归）。<layer> → 叶 spec；<stack> → 组 spec（含 children）。
 //   id 解析自 weebpaint:id（旧 .ora 无此属性 → null，decode 时发新 id）。
-function parseNode(el: Element): ParsedNode {
+//   off = 外面的图层组的 x / y 加起来（组的 x / y 读的时候加到组里每个图层的位置上，组自己不存位移、写的时候不写）。
+//   groupNs = 外面的图层组上声明的前缀（见 collectCarried）。
+const intAttr = (el: Element, name: string): number => { const n = parseInt(el.getAttribute(name) || "0", 10); return Number.isFinite(n) ? n : 0; };
+function parseNode(el: Element, off: { x: number; y: number }, groupNs: ReadonlyMap<string, string>): ParsedNode {
   const idAttr = wpAttr(el, "id");
+  const isStack = elemTag(el) === "stack";
+  const rawOp = el.getAttribute("composite-op") || "svg:src-over";
+  // <layer> 里面的子元素这一版一个都不读，全带着；<stack> 里面不是图层、不是组的元素归第 2 刀，这里不带。
+  const carried = collectCarried(el, isStack ? KNOWN_GROUP_ATTRS : KNOWN_LAYER_ATTRS, isStack ? null : () => true, groupNs);
   const common: ParsedCommon = {
     // 只认安全范围里的非负整数（纯数字）；别的（"undefined"、"NaN"、"-1"、"1.5"、"12abc"、空）= 当没有，decode 时自动编号（2026-11-12 CatsUp 统筹批：
     //   CatsUp v0.19.60 及以前写出过 weebpaint:id="undefined"，以前 parseInt 读成 NaN，NaN ?? 自动编号接不住，画板的当前图层跟着是 NaN、一笔都画不上）
     id: idAttr != null && /^\d+$/.test(idAttr) && Number.isSafeInteger(Number(idAttr)) ? Number(idAttr) : null,
-    name: el.getAttribute("name") || "Layer",   // 无名层的兜底名（写回文件的数据）
+    name: el.getAttribute("name") ?? "",   // 没有 name = 空（界面上显示兜底名，不写进文件）
     opacity: parseFloat(el.getAttribute("opacity") || "1"),
     visible: (el.getAttribute("visibility") || "visible") === "visible",
-    mode: canvasModeFromOra(el.getAttribute("composite-op") || "svg:src-over"),
+    mode: canvasModeFromOra(rawOp),
     clippingMask: wpAttr(el, "clipping") === "true",
     isActive: wpAttr(el, "active") === "true",
+    ...(carried ? { carried } : {}),
+    ...(knownOraCompositeOp(rawOp) ? {} : { unknownCompositeOp: rawOp }),
   };
-  if (elemTag(el) === "stack") {
+  if (isStack) {
     // 组 mode 按 ORA baseline 隔离规则反推（standard isolation 属性）：
     //   composite-op≠src-over → 该混合模式（本就隔离）；src-over 时 isolation=isolate→正常(隔离)、auto/缺→穿透。
     const compositeOp = el.getAttribute("composite-op") || "svg:src-over";
@@ -236,30 +353,38 @@ function parseNode(el: Element): ParsedNode {
     const mode = compositeOp !== "svg:src-over"
       ? canvasModeFromOra(compositeOp)
       : (isolation === "isolate" ? "source-over" : "pass-through");
-    return { ...common, mode, isGroup: true, children: parseChildren(el) };
+    const ns = new Map(groupNs);
+    for (const [k, v] of attrPairs(el)) if (k.startsWith("xmlns:")) ns.set(k.slice(6), v);
+    return { ...common, mode, isGroup: true, children: parseChildren(el, { x: off.x + intAttr(el, "x"), y: off.y + intAttr(el, "y") }, ns) };
   }
   return {
     ...common,
     isGroup: false,
     src: el.getAttribute("src") || "",
-    x: parseInt(el.getAttribute("x") || "0", 10),
-    y: parseInt(el.getAttribute("y") || "0", 10),
+    x: parseInt(el.getAttribute("x") || "0", 10) + off.x,
+    y: parseInt(el.getAttribute("y") || "0", 10) + off.y,
     lockAlpha: wpAttr(el, "lock-alpha") === "true",
     isReference: wpAttr(el, "reference") === "true",
   };
 }
 // 一个 stack 的直接子节点 → bottom-first spec 数组。
 //   XML 是 top-first（spec 顺序），doc 内部 [0]=bottom，所以 reverse。
-function parseChildren(stackEl: Element): ParsedNode[] {
+function parseChildren(stackEl: Element, off: { x: number; y: number }, groupNs: ReadonlyMap<string, string>): ParsedNode[] {
   const kids = [...stackEl.children].filter((c) => {
     const t = elemTag(c);
     return t === "layer" || t === "stack";
   });
   kids.reverse();
-  return kids.map(parseNode);
+  return kids.map((k) => parseNode(k, off, groupNs));
 }
 
-export function parseStackXml(xmlText: string): { w: number; h: number; nodes: ParsedNode[]; wroteWith: string | null; formatVersion: number; formatStamp: Stamp } {
+export function parseStackXml(xmlText: string): {
+  w: number; h: number; nodes: ParsedNode[]; wroteWith: string | null; formatVersion: number; formatStamp: Stamp;
+  /** <image> 的 xres / yres 原文；文件里没有 = null。 */
+  xres: string | null; yres: string | null;
+  /** <image> 和根 <stack> 上带着的（根 <stack> 的属性整个在里面，所以只要有根 <stack> 就不是空的）。 */
+  stackXmlCarried: StackXmlCarried;
+} {
   const dom = new DOMParser().parseFromString(xmlText, "application/xml");
   const err = dom.querySelector("parsererror");
   if (err) throw new Error("stack.xml parse failed: " + err.textContent);
@@ -269,9 +394,22 @@ export function parseStackXml(xmlText: string): { w: number; h: number; nodes: P
   const h = parseInt(image.getAttribute("h") || "0", 10);
   if (!w || !h) throw new Error("stack.xml <image> w/h invalid");
   // root <stack>（image 的直接子 stack）。递归建树。
-  const rootStack = [...image.children].find((c) => elemTag(c) === "stack");
-  const nodes = rootStack ? parseChildren(rootStack) : [];
+  // 根 <stack> 的 x / y 这一版不读、整个带着（和它别的属性一起），不加到图层上。
+  const imageKids = [...image.children];
+  const rootStack = imageKids.find((c) => elemTag(c) === "stack");
+  const nodes = rootStack ? parseChildren(rootStack, { x: 0, y: 0 }, new Map()) : [];
+  // <image> 下面除了根 <stack> 的子元素都带着，分成根 <stack> 之前的和之后的（没有根 <stack> = 都算之后的）。
+  const rootAt = rootStack ? imageKids.indexOf(rootStack) : -1;
+  const noNs: ReadonlyMap<string, string> = new Map();
+  const beforeUsed = new Set<string>();
+  const imageChildrenBeforeRootStack = imageKids.slice(0, Math.max(rootAt, 0)).map((c) => serializeElement(c, new Set(), beforeUsed));
+  const imageBag = collectCarried(image, KNOWN_IMAGE_ATTRS, (c) => c !== rootStack && imageKids.indexOf(c) > rootAt, noNs);
+  const stackXmlCarried: StackXmlCarried = {
+    ...(imageBag ? { image: imageBag } : {}),
+    imageChildrenBeforeRootStack,
+    rootStackAttrs: rootStack ? attrPairs(rootStack) : [],
+  };
   const wroteWith = wpAttr(image, "wrote-with") || null;
   const formatStamp = readOraStamp({ format: wpAttr(image, "format"), minor: wpAttr(image, "format-minor"), patch: wpAttr(image, "format-patch") });   // 无戳（改名前存量）= 0.0.0
-  return { w, h, nodes, wroteWith, formatVersion: formatStamp.major, formatStamp };
+  return { w, h, nodes, wroteWith, formatVersion: formatStamp.major, formatStamp, xres: image.getAttribute("xres"), yres: image.getAttribute("yres"), stackXmlCarried };
 }

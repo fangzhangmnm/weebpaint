@@ -98,7 +98,7 @@ function sniffFormat(u8: Uint8Array): "ora-zip" | "psd" | "png" | "image" {
 
 function blankData(meta: { width: number; height: number }): PaintingData {
   return {
-    width: meta.width, height: meta.height,
+    width: meta.width, height: meta.height, xres: "72", yres: "72",   // 新建的画写 72
     activeId: 1, referenceLayerId: null,
     nodes: [{ id: 1, name: "Layer 1", visible: true, opacity: 1, mode: "source-over", clippingMask: false, lockAlpha: false, pixels: null }],
   };
@@ -106,7 +106,7 @@ function blankData(meta: { width: number; height: number }): PaintingData {
 
 function singleImageData(plane: RgbaPlane): PaintingData {
   return {
-    width: plane.w, height: plane.h,
+    width: plane.w, height: plane.h, xres: "72", yres: "72",   // 从一张图新建的画写 72
     activeId: 1, referenceLayerId: null,
     nodes: [{
       id: 1, name: "Layer 1", visible: true, opacity: 1, mode: "source-over", clippingMask: false, lockAlpha: false,

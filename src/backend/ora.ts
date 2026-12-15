@@ -37,20 +37,22 @@ import { defringeAlphaZero } from "./algorithms/defringe.ts";
 import { encodePngFromBytes, decodePngToBytes } from "./png-codec.ts";
 // 纯树↔stack.xml 序列化（嵌套组 + id + active）抽到独立深模块（无 canvas 依赖，可纯 node 测）。
 import { buildStackXml, layerIdPlan, parseStackXml } from "./ora-stack-xml.ts";
-import type { ParsedNode } from "./ora-stack-xml.ts";
+import type { ParsedNode, CarriedXml, StackXmlCarried } from "./ora-stack-xml.ts";
 import type { PaintingData, PaintingDataNode, PaintingDataLeaf } from "./workpiece/painting-workpiece.ts";
 
 // encode 消费面（T3b-2 起纯结构 duck-type）：叶必须带 getImageData（v0.6.44 真机教训——unsafe cast
 // 曾把缺方法漏过 tsc）。activeId/referenceLayerId 必填（v0.7.8 FrozenDoc 漏抄 referenceLayerId 教训）。
 // 三种来源同形直入：PaintingView 活 view 节点（导出路径）/ exportData 冻结快照经
 // paintingDataToEncodeDoc（保存路径）/ 测试手搭。
-export interface EncodeLeaf {
+/** 节点上带着的（stack.xml 里这一版不读的属性和子元素、不认识的 composite-op 的原文）：编码器原样写回。 */
+interface EncodeCarried { carried?: CarriedXml; unknownCompositeOp?: string }
+export interface EncodeLeaf extends EncodeCarried {
   isGroup: false; id: number; name: string; visible: boolean; opacity: number; mode: string;
   clippingMask: boolean; lockAlpha: boolean;
   bboxX: number; bboxY: number; bboxW: number; bboxH: number;
   getImageData(x: number, y: number, w: number, h: number): ImageData;
 }
-export interface EncodeGroup {
+export interface EncodeGroup extends EncodeCarried {
   isGroup: true; id: number; name: string; visible: boolean; opacity: number; mode: string;
   clippingMask: boolean; children: EncodeNode[];
 }
@@ -58,7 +60,12 @@ export type EncodeNode = EncodeLeaf | EncodeGroup;
 type EncodeDoc = {
   width: number; height: number; layers: readonly EncodeNode[];
   activeId: number | null; referenceLayerId: number | null;
+  xres?: string; yres?: string; stackXmlCarried?: StackXmlCarried;
 };
+const encodeCarriedOf = (n: EncodeCarried): EncodeCarried => ({
+  ...(n.carried ? { carried: n.carried } : {}),
+  ...(n.unknownCompositeOp !== undefined ? { unknownCompositeOp: n.unknownCompositeOp } : {}),
+});
 
 function flattenEncodeLeaves(nodes: readonly EncodeNode[]): EncodeLeaf[] {
   const out: EncodeLeaf[] = [];
@@ -74,7 +81,7 @@ export function paintingDataToEncodeDoc(data: PaintingData): EncodeDoc {
     const px = n.pixels;
     return {
       isGroup: false, id: n.id!, name: n.name, visible: n.visible, opacity: n.opacity, mode: n.mode,
-      clippingMask: n.clippingMask, lockAlpha: n.lockAlpha,
+      clippingMask: n.clippingMask, lockAlpha: n.lockAlpha, ...encodeCarriedOf(n),
       bboxX: px?.rect.x ?? 0, bboxY: px?.rect.y ?? 0, bboxW: px?.rect.w ?? 0, bboxH: px?.rect.h ?? 0,
       getImageData(x: number, y: number, w: number, h: number): ImageData {
         const out = new Uint8ClampedArray(w * h * 4);
@@ -95,11 +102,14 @@ export function paintingDataToEncodeDoc(data: PaintingData): EncodeDoc {
   };
   const walk = (ns: readonly PaintingDataNode[]): EncodeNode[] => ns.map((n): EncodeNode =>
     "children" in n
-      ? { isGroup: true, id: n.id!, name: n.name, visible: n.visible, opacity: n.opacity, mode: n.mode, clippingMask: n.clippingMask, children: walk(n.children) }
+      ? { isGroup: true, id: n.id!, name: n.name, visible: n.visible, opacity: n.opacity, mode: n.mode, clippingMask: n.clippingMask, ...encodeCarriedOf(n), children: walk(n.children) }
       : leafView(n));
   return {
     width: data.width, height: data.height, layers: walk(data.nodes),
     activeId: data.activeId ?? null, referenceLayerId: data.referenceLayerId ?? null,
+    ...(data.xres !== undefined ? { xres: data.xres } : {}),
+    ...(data.yres !== undefined ? { yres: data.yres } : {}),
+    ...(data.stackXmlCarried ? { stackXmlCarried: data.stackXmlCarried } : {}),
   };
 }
 // ---- 参考窗（format 3）：本 codec 对参考目录**零知识**——整个 `.weebpaint/references/` 原样进出，
@@ -155,6 +165,8 @@ export interface DecodedPainting {
   _wroteWith: string | null;
   _formatVersion: number;   // stack.xml weebpaint:format = ora 的 major（无戳存量 = 0）
   _formatStamp: Stamp;      // ora 的完整拍子（format / format-minor / format-patch；backend/format/migrate.ts 判）
+  /** 这份画里这一版不认识的 composite-op（原文，不重复，按读到的先后）：那些图层合成时当正常、原文带着。壳拿它在打开时说一句。没有 → 空。 */
+  _unknownCompositeOps: string[];
 }
 // 加密对本 codec **不可见**（v235 起）：encode 永远出明文 ora、decode 永远收明文 ora。
 // 包壳/解壳全在 store 深模块（flow.save/load/push/pull 自动处理；密码经 crypt seam）。
@@ -344,6 +356,13 @@ export async function decodeOraToPainting(blob: Blob): Promise<DecodedPainting> 
   const claimed = new Set<number>();
   const idOf = (spec: ParsedNode): number => { if (spec.id != null && !claimed.has(spec.id)) { claimed.add(spec.id); return spec.id; } return nextAuto(); };
 
+  // 节点上带着的（袋子、不认识的 composite-op 的原文）原样进 plain data。
+  const unknownOps: string[] = [];
+  const carriedOf = (spec: ParsedNode): { carried?: CarriedXml; unknownCompositeOp?: string } => {
+    if (spec.unknownCompositeOp !== undefined && !unknownOps.includes(spec.unknownCompositeOp)) unknownOps.push(spec.unknownCompositeOp);
+    return { ...(spec.carried ? { carried: spec.carried } : {}), ...(spec.unknownCompositeOp !== undefined ? { unknownCompositeOp: spec.unknownCompositeOp } : {}) };
+  };
+
   // spec 树 → plain data（递归）。叶按 src 载 PNG 字节；组递归建 children。
   const buildNode = async (spec: ParsedNode): Promise<PaintingDataNode> => {
     const id = idOf(spec);
@@ -353,7 +372,7 @@ export async function decodeOraToPainting(blob: Blob): Promise<DecodedPainting> 
       if (spec.isActive) activeId = id;
       return {
         id, name: spec.name, visible: spec.visible, opacity: spec.opacity, mode: spec.mode,
-        clippingMask: !!spec.clippingMask, children,
+        clippingMask: !!spec.clippingMask, ...carriedOf(spec), children,
       };
     }
     const png = files[spec.src];
@@ -365,7 +384,7 @@ export async function decodeOraToPainting(blob: Blob): Promise<DecodedPainting> 
     const isBlank = px.w * px.h === 1 && px.data[3] === 0;
     return {
       id, name: spec.name, visible: spec.visible, opacity: spec.opacity, mode: spec.mode,
-      clippingMask: !!spec.clippingMask, lockAlpha: !!spec.lockAlpha,
+      clippingMask: !!spec.clippingMask, lockAlpha: !!spec.lockAlpha, ...carriedOf(spec),
       pixels: isBlank ? null : { rect: { x: spec.x, y: spec.y, w: px.w, h: px.h }, bytes: px.data },
     };
   };
@@ -392,7 +411,13 @@ export async function decodeOraToPainting(blob: Blob): Promise<DecodedPainting> 
     else if (isExtraEntryPath(p)) extraEntries.set(p, files[p]);
   }
   const out: DecodedPainting = {
-    data: { width: meta.w, height: meta.h, activeId, referenceLayerId, nodes },
+    data: {
+      width: meta.w, height: meta.h, activeId, referenceLayerId, nodes,
+      ...(meta.xres !== null ? { xres: meta.xres } : {}),
+      ...(meta.yres !== null ? { yres: meta.yres } : {}),
+      stackXmlCarried: meta.stackXmlCarried,
+    },
+    _unknownCompositeOps: unknownOps,
     _referenceFiles: referenceFiles,
     _extraEntries: extraEntries,
     _layoutMigrated: migrated,

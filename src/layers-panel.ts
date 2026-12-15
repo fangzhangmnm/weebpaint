@@ -626,7 +626,8 @@ const LayersPanel = defineComponent({
             canDel: n.isGroup || totalLeaves > 1,
             canMoveOut: depth > 0,                                       // 在组内 → 可移出
             moveTargets,                                                 // 可移入的已有组（high：把外面的层加入已知组）
-            layer: { id: n.id, name: n.name, visible: n.visible, opacity: n.opacity, mode: n.mode, clippingMask: n.clippingMask, lockAlpha: (n as ViewLeaf).lockAlpha, isGroup: !!n.isGroup },
+            // 文件里没有名字的图层（name 是空的）：这里显示兜底名，不写进文件（ORA 4 工单第 1 刀）
+            layer: { id: n.id, name: n.name || t("doc.layerName"), visible: n.visible, opacity: n.opacity, mode: n.mode, clippingMask: n.clippingMask, lockAlpha: (n as ViewLeaf).lockAlpha, isGroup: !!n.isGroup },
           };
           if (n.isGroup) {
             const collapsed = layersUi.collapsedIds.has(n.id);

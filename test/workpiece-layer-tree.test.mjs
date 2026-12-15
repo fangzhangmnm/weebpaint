@@ -355,6 +355,82 @@ describe("workpiece-layer-tree · setLayerProp / clearLayer / moveLayer", () => 
 });
 
 // 测试卫生：统一释放（清栈 = record 驱逐 → tileset 引用计数归零还池；防 FR 泄漏 assert 刷屏）
+describe("workpiece-layer-tree · 节点带着的（stack.xml 里这一版不读的；ORA 4 工单第 1 刀）", () => {
+  const bagA = { attrs: [["future:a", "1"]], children: ["<future:child/>"] };
+  const bagG = { attrs: [["future:g", "2"]], children: [] };
+  const docBag = { imageChildrenBeforeRootStack: [], rootStackAttrs: [["name", "root"], ["future:r", "3"]], image: { attrs: [["future:i", "4"]], children: ["<future:after/>"] } };
+  const leafData = (id, name, extra = {}) => ({ id, name, visible: true, opacity: 1, mode: "source-over", clippingMask: false, lockAlpha: false, pixels: null, ...extra });
+  const loaded = () => {
+    const c = mk();
+    c.wp2.load({
+      width: 128, height: 128, activeId: 1, referenceLayerId: null, xres: "300", yres: "300", stackXmlCarried: docBag,
+      nodes: [
+        leafData(1, "a", { carried: bagA, unknownCompositeOp: "svg:hue" }),
+        { id: 2, name: "g", visible: true, opacity: 1, mode: "source-over", clippingMask: false, carried: bagG, children: [leafData(3, "in")] },
+        leafData(4, "plain"),
+      ],
+    });
+    return c;
+  };
+  const find = (data, id) => { let f = null; const w = (ns) => { for (const n of ns) { if (n.id === id) f = n; if (n.children) w(n.children); } }; w(data.nodes); return f; };
+  const J = (v) => JSON.stringify(v);
+
+  it("读进来 → 交出去：节点的袋子、不认识的混合模式、文件一级带着的都在；新建的画 xres / yres = 72", () => {
+    const { wp2 } = loaded();
+    const d = wp2.exportData();
+    eq(J(find(d, 1).carried), J(bagA)); eq(find(d, 1).unknownCompositeOp, "svg:hue");
+    eq(J(find(d, 2).carried), J(bagG)); eq(find(d, 4).carried, undefined);
+    eq(d.xres, "300"); eq(d.yres, "300"); eq(J(d.stackXmlCarried), J(docBag));
+    const fresh = mk().wp2.exportData();
+    eq(fresh.xres, "72"); eq(fresh.yres, "72"); eq(fresh.stackXmlCarried, undefined);
+  });
+  it("改名、移动、改像素之后还在；撤销重做带着", () => {
+    const { doc, wp2, h, lt } = loaded();
+    assert(lt.setLayerProp(1, "name", "renamed").ok);
+    assert(lt.moveIntoGroup(1, 2, {}).ok);
+    const L = doc.findLayer(1);
+    seedWrite(L, () => L.pixels.putRegion(3, 3, 1, 1, px(1, 2, 3, 255)));
+    eq(J(find(wp2.exportData(), 1).carried), J(bagA)); eq(find(wp2.exportData(), 1).unknownCompositeOp, "svg:hue");
+    eq(J(doc.findLayer(1).carried), J(bagA), "活的视图上也有（导出 .ora 那条路从这里拿）");
+    h.undo(); h.undo();
+    eq(J(find(wp2.exportData(), 1).carried), J(bagA));
+    eq(J(wp2.exportData().stackXmlCarried), J(docBag), "文件一级带着的不受撤销影响");
+  });
+  it("复制：袋子一起复制（组和它里面的都带）；删除：一起没；撤销删除：回来", () => {
+    const { wp2, h, lt } = loaded();
+    const dupLeaf = lt.duplicateNode(1); assert(dupLeaf.ok);
+    eq(J(find(wp2.exportData(), dupLeaf.layer.id).carried), J(bagA)); eq(find(wp2.exportData(), dupLeaf.layer.id).unknownCompositeOp, "svg:hue");
+    const dupG = lt.duplicateNode(2); assert(dupG.ok);
+    eq(J(find(wp2.exportData(), dupG.layer.id).carried), J(bagG));
+    assert(lt.removeLayer(1, "a").ok);
+    eq(find(wp2.exportData(), 1), null, "删掉节点，袋子一起没");
+    h.undo();
+    eq(J(find(wp2.exportData(), 1).carried), J(bagA), "撤销删除，袋子回来");
+  });
+  it("人换了混合模式：不认识的原文拿掉（撤销回来）；袋子不动", () => {
+    const { wp2, h, lt } = loaded();
+    assert(lt.setLayerProp(1, "mode", "multiply").ok);
+    eq(find(wp2.exportData(), 1).unknownCompositeOp, undefined); eq(find(wp2.exportData(), 1).mode, "multiply");
+    eq(J(find(wp2.exportData(), 1).carried), J(bagA));
+    h.undo();
+    eq(find(wp2.exportData(), 1).unknownCompositeOp, "svg:hue");
+    // 改别的属性不碰它
+    assert(lt.setLayerProp(1, "opacity", 0.5).ok);
+    eq(find(wp2.exportData(), 1).unknownCompositeOp, "svg:hue");
+  });
+  it("按颜色拆分：每一张都带一份；组烤成一张图层：组的袋子不带过去", () => {
+    const { wp2, lt } = loaded();
+    const st = lt.explodeLayer(1, [{ data: new Uint8ClampedArray(4), name: "p0" }, { data: new Uint8ClampedArray(4), name: "p1" }], { x: 0, y: 0, w: 1, h: 1 }, { undoStatus: "", redoStatus: "" });
+    assert(st.ok);
+    const parts = wp2.exportData().nodes.filter((n) => n.name === "p0" || n.name === "p1");
+    eq(parts.length, 2);
+    for (const p of parts) { eq(J(p.carried), J(bagA)); eq(p.unknownCompositeOp, "svg:hue"); }
+    assert(lt.collapseGroup(2, null, { undoStatus: "", redoStatus: "" }).ok);
+    const flat = wp2.exportData().nodes.find((n) => n.name === "g");
+    assert(flat && !("children" in flat)); eq(flat.carried, undefined);
+  });
+});
+
 describe("workpiece-layer-tree 收尾", () => {
   it("清栈释放本文件的 undo 包", () => {
     for (const { h } of _ctxs) h.clear();

@@ -21,7 +21,7 @@
 import { LayerPixels, editRegionBytes as editPixelsBytes, disposePixelsSnapshot, type PixelsSnapshot } from "../tiles/tile-layer.ts";
 import type { PaintingWorkpiece } from "./painting-workpiece.ts";
 import type { LayerTiles } from "./layer-tiles.ts";
-import { isGroupNode, type TreeNode, type TreeLeaf } from "./layer-tree.ts";
+import { isGroupNode, type TreeNode, type TreeLeaf, type CarriedXml, type StackXmlCarried } from "./layer-tree.ts";
 import type { Selection } from "../selection.ts";
 
 // ---- 层数上限策略（C3：随 doc.ts 拆除迁入；board/_configureDocMemory 同款消费）----
@@ -68,6 +68,9 @@ export class ViewLeaf {
   mode = "source-over";
   clippingMask = false;
   lockAlpha = false;
+  /** 这个节点带着的（stack.xml 里这一版不读的）；导出 .ora 的那条路从这里拿。 */
+  carried: CarriedXml | undefined = undefined;
+  unknownCompositeOp: string | undefined = undefined;
   docW = 0;
   docH = 0;
   /** @internal 属性回灌（端口 resync 用）。 */
@@ -154,6 +157,8 @@ export class ViewGroup {
   opacity = 1;
   mode = "pass-through";
   clippingMask = false;
+  carried: CarriedXml | undefined = undefined;
+  unknownCompositeOp: string | undefined = undefined;
   children: ViewNode[] = [];
   constructor(id: number) { this.id = id; }
 }
@@ -218,6 +223,7 @@ export class PaintingView {
         const g = new ViewGroup(n.id);
         g.name = n.name; g.visible = n.visible; g.opacity = n.opacity; g.mode = n.mode;
         g.clippingMask = n.clippingMask;
+        g.carried = n.carried; g.unknownCompositeOp = n.unknownCompositeOp;
         g.children = build(n.children);
         return g;
       }
@@ -233,6 +239,7 @@ export class PaintingView {
     if (!leaf) { leaf = new ViewLeaf(this._wp.layerTiles, n.id); this._leafCache.set(n.id, leaf); }
     leaf.name = n.name; leaf.visible = n.visible; leaf.opacity = n.opacity; leaf.mode = n.mode;
     leaf.clippingMask = n.clippingMask; leaf.lockAlpha = n.lockAlpha;
+    leaf.carried = n.carried; leaf.unknownCompositeOp = n.unknownCompositeOp;
     leaf._pixelsRef = n.pixelsRef;
     leaf.docW = docW; leaf.docH = docH;
     alive.add(n.id);
@@ -244,6 +251,10 @@ export class PaintingView {
   get height(): number { return this._tree.view().height; }
   get activeId(): number | null { return this._tree.view().activeId; }
   get referenceLayerId(): number | null { return this._tree.view().referenceLayerId; }
+  // stack.xml 里文件一级带着的（导出 .ora 的那条路把这个端口直接交给编码器）。
+  get xres(): string | undefined { return this._tree.view().xres; }
+  get yres(): string | undefined { return this._tree.view().yres; }
+  get stackXmlCarried(): StackXmlCarried | undefined { return this._tree.view().stackXmlCarried; }
   get layers(): ViewNode[] { this._sync(); return this._nodes; }
 
   get activeLayer(): ViewNode | null { return findViewNodeById(this.layers, this.activeId); }

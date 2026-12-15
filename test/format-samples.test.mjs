@@ -171,8 +171,8 @@ describe("冻结样本 · real/v1（format 1 最后一版写入器 bfb9f08 = v0.
   });
 });
 
-describe("冻结样本 · 第二层的理由（2026-10-21 审计第 1 / 6 条）：拍子全是本版、只有 wrote-with 更新的画，stack.xml 图层上的未知属性存一次就丢", () => {
-  it("future-app/newer-app-same-format：拍子判 same（第一层放行）；parseAppVersion 判写入 app 更新（第二层要确认）；重写后 future-layer-flag 没了", async () => {
+describe("冻结样本 · 拍子全是本版、只有 wrote-with 更新的画：stack.xml 图层上的未知属性存一次还在（2026-12-15 ORA 4 工单第 1 刀；之前钉的是「丢」= 第二层的理由，第二层到第 5 刀才退役）", () => {
+  it("future-app/newer-app-same-format：拍子判 same（第一层放行）；parseAppVersion 判写入 app 更新（第二层要确认）；重写后 future-layer-flag 还在", async () => {
     const { parseAppVersion } = await import("../src/backend/ora.ts");
     const { WEEBPAINT_VERSION } = await import("../src/version.ts");
     const raw = load("synthetic/future-app/newer-app-same-format.ora");
@@ -182,7 +182,7 @@ describe("冻结样本 · 第二层的理由（2026-10-21 审计第 1 / 6 条）
     const xmlOf = async (blob) => new TextDecoder().decode((await zipUnpack(blob))["stack.xml"]);
     assert((await xmlOf(raw)).includes("future-layer-flag"), "样本里确实有");
     const out = await rewrite(dec, await readDeck(dec));
-    assert(!(await xmlOf(out)).includes("future-layer-flag"), "本版重写后丢了——这就是「覆盖前确认」那层存在的理由");
+    assert((await xmlOf(out)).includes('weebpaint:future-layer-flag="glow"'), "本版重写后还在（带着）");
   });
   it("future-major/references-2：参考清单 major 比库新 → 库抛 DeckManifestTooNewError（壳层整个目录原样带着、拒收导入）", async () => {
     const dec = await decodeOraToPainting(load("synthetic/future-major/references-2.ora"));

@@ -19,7 +19,7 @@ import { renderNodesToBytes } from "./backend/doc-render.ts";
 import { encodeDocToOra, decodeOraToPainting, paintingDataToEncodeDoc, parseAppVersion, type DecodedPainting, type ExtraEntries } from "./backend/ora.ts";
 import { applyLoadedReferences, collectReferenceFilesForSave, clearCarriedReferences } from "./side-windows.ts";   // 参考目录（format 3）：载入灌注/保存收集
 import { FORMAT, judge, fmt, FormatTooNewError } from "./backend/format/migrate.ts";   // 格式版本纪律：按拍子判（app 版本号不参与）
-import { configureFormatNotice, beginFormatNotice, noteNewerMinor, noteTooNewPart, noteNewerApp } from "./format-notice.ts";   // 「更新版本写的」每张画每类最多说一次
+import { configureFormatNotice, beginFormatNotice, noteNewerMinor, noteTooNewPart, noteNewerApp, noteUnknownBlendModes } from "./format-notice.ts";   // 「更新版本写的」每张画每类最多说一次
 import { showNotice } from "@internal/workbench-elements";   // 「更新版本写的」走通知条
 import { flattenViewLeaves } from "./backend/workpiece/painting-view.ts";
 import { tLatin } from "./i18n/index.ts";
@@ -546,6 +546,8 @@ function adoptModel(loaded: LoadedDoc) {
     //   minor 更新 = 能开能改能存：`.weebpaint/` 下不认识的 entry 原样带着（_extraEntries），告诉用户一次。
     if (judge("ora", loaded._formatStamp) === "newer-minor") noteNewerMinor("ora", fmt(loaded._formatStamp), fmt(FORMAT.ora));
     _extraEntries = new Map(loaded._extraEntries ?? []);
+    // 这一版不认识的混合模式：那些图层显示成正常、原文带着存回；说一次（ORA 4 工单第 1 刀）。
+    if (loaded._unknownCompositeOps?.length) noteUnknownBlendModes(loaded._unknownCompositeOps);
     // 第二层 = 写这画的 app 版本比本版新（wrote-with 戳，两套号各判各的）：拍子兜不住 stack.xml 内部（更新版本可能在图层上加了本版不认识的
     //   属性，本版存一次就丢）→ 说一次 + 落盘前确认（见顶部 _loadedDocIsNewer 注；resetEditorState 刚把旗标清过）。
     const writerN = parseAppVersion(loaded._wroteWith), selfN = parseAppVersion(WEEBPAINT_VERSION);
@@ -1014,7 +1016,7 @@ async function newDoc({ name, w, h, layer0Name, layer0Pixels }: { name: string; 
     timelapseDetach();   // 新建=新身份：旧录像绝不跟过来（per-doc 串扰墙）
     input.clearHistory();
     wp2.load({
-      width: w, height: h,
+      width: w, height: h, xres: "72", yres: "72",   // 新建的画写 72（ORA 4 工单第 1 刀：读进来的画照文件，没有就不写）
       nodes: [{ name: layer0Name ?? `${tLatin("doc.layerName")} 1`, visible: true, opacity: 1, mode: "source-over", clippingMask: false, lockAlpha: false,
         pixels: layer0Pixels ? { rect: { x: 0, y: 0, w, h }, bytes: layer0Pixels } : null }],
     });
@@ -1044,7 +1046,7 @@ async function newTransientDoc({ w, h }: { w: number; h: number }): Promise<bool
     timelapseDetach();
     input.clearHistory();
     wp2.load({
-      width: w, height: h,
+      width: w, height: h, xres: "72", yres: "72",   // 新建的画写 72（ORA 4 工单第 1 刀：读进来的画照文件，没有就不写）
       nodes: [{ name: `${tLatin("doc.layerName")} 1`, visible: true, opacity: 1, mode: "source-over", clippingMask: false, lockAlpha: false, pixels: null }],
     });
     doc.clearSelectionOnLoad();
@@ -1475,10 +1477,11 @@ export function initSession(ctx: AppContext) {
   editMode = ctx.editMode; rack = ctx.rack;
   referenceWindow = ctx.referenceWindow; paletteWindow = ctx.paletteWindow;
   configureFormatNotice(
-    // newer-minor 是「能用、有的看不到」→ info、10 s 自收；part-too-new / newer-app 关系到「你的改动存不存得下来」→ warning、不自收（关了还有红边 / 确认面兜）
-    (kind, msg, part) => { showNotice({ id: `format-${kind}${part ? "-" + part : ""}`, level: kind === "newer-minor" ? "info" : "warning", text: msg, dismissLabel: t("upd.dismiss"), ...(kind === "newer-minor" ? { autoHideMs: 10_000 } : {}) }); },
+    // newer-minor 是「能用、有的看不到」→ info、10 s 自收；unknown-blend（有图层的混合模式这版不认识、先按正常显示）→ info、不自收（画面和文件写的不一样，留到人关掉）；part-too-new / newer-app 关系到「你的改动存不存得下来」→ warning、不自收（关了还有红边 / 确认面兜）
+    (kind, msg, part) => { showNotice({ id: `format-${kind}${part ? "-" + part : ""}`, level: kind === "newer-minor" || kind === "unknown-blend" ? "info" : "warning", text: msg, dismissLabel: t("upd.dismiss"), ...(kind === "newer-minor" ? { autoHideMs: 10_000 } : {}) }); },
     (kind, part) => kind === "newer-minor" ? t("ss.docNewerMinor")
       : kind === "part-too-new" ? (part === "references" ? t("ref.carriedNoImport") : t("ss.docPartTooNew"))
+      : kind === "unknown-blend" ? t("ss.docUnknownBlend")
       : t("ss.docNewerWarning", { writer: String(_loadedDocWriterVer), version: WEEBPAINT_VERSION }));
   setStatus = ctx.setStatus; withBusy = ctx.withBusy;
   updateSaveStatus = ctx.updateSaveStatus; updateNewerBanner = ctx.updateNewerBanner;

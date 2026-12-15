@@ -19,11 +19,34 @@ import type { Workpiece, CollectorComponent } from "./workpiece.ts";
 import type { LayerTiles, Rect } from "./layer-tiles.ts";
 import { LayerPixels } from "../tiles/tile-layer.ts";
 
-export interface TreeLeaf {
+/** stack.xml 里这一版不读的属性和子元素，原样带着（ORA 4 工单第 1 刀，2026-12-15）。值不可变：读进来之后谁都不改它，节点之间可以共用同一个。 */
+export interface CarriedXml {
+  /** [带前缀的属性名, 值]，按文件里的先后。不许有这一版认识的名字（写 stack.xml 的时候查）。 */
+  readonly attrs: readonly (readonly [string, string])[];
+  /** 子元素，每个是一整个元素（连同它里面的）的 XML 文字，按文件里的先后。 */
+  readonly children: readonly string[];
+}
+/** <image> 和根 <stack> 上带着的。 */
+export interface StackXmlCarried {
+  /** <image> 上这一版不读的属性 + 根 <stack> 之后的子元素。 */
+  readonly image?: CarriedXml;
+  /** <image> 下面、根 <stack> 之前的子元素。 */
+  readonly imageChildrenBeforeRootStack: readonly string[];
+  /** 根 <stack> 的全部属性（这一版一个都不读）。 */
+  readonly rootStackAttrs: readonly (readonly [string, string])[];
+}
+/**
+ * 节点上带着的两样（都可以没有）：
+ *   carried = 这个节点的袋子。跟着节点走：移动、改名、改像素都在；复制节点、按颜色拆分出来的每一张都带一份；删掉节点一起没；撤销重做带着（它在根快照里）。
+ *     组烤成一张图层时不带过去（<stack> 上的属性不搬到 <layer> 上）。
+ *   unknownCompositeOp = 这一版不认识的 composite-op 的原文（这时 mode 是 "source-over"，合成当正常）。mode 被写过（setLayerProp、向下合并）就拿掉。
+ */
+interface NodeCarried { carried?: CarriedXml; unknownCompositeOp?: string }
+export interface TreeLeaf extends NodeCarried {
   id: number; name: string; visible: boolean; opacity: number; mode: string;
   clippingMask: boolean; lockAlpha: boolean; pixelsRef: number;
 }
-export interface TreeGroup {
+export interface TreeGroup extends NodeCarried {
   id: number; name: string; visible: boolean; opacity: number; mode: string;
   clippingMask: boolean; children: TreeNode[];
 }
@@ -36,6 +59,11 @@ export interface TreeJson {
   // 就是透明」）——doc 无纸色概念，屏显白纸/JPG 白底是壳侧显示常量。
   width: number;
   height: number;
+  /** <image> 的 xres / yres 原文（这一版不拿它算什么，原样写回）；没有 = 文件里没有、不写。 */
+  xres?: string;
+  yres?: string;
+  /** <image> 和根 <stack> 上带着的；没有 = 这幅画不是从文件读来的。 */
+  stackXmlCarried?: StackXmlCarried;
 }
 export const isGroupNode = (n: TreeNode): n is TreeGroup => "children" in n;
 
@@ -173,6 +201,7 @@ export class LayerTree implements CollectorComponent {
     const leaf: TreeLeaf = {
       id: nid, name: g.name, visible: g.visible, opacity: g.opacity, mode: g.mode,
       clippingMask: g.clippingMask, lockAlpha: false, pixelsRef: ref,
+      ...(g.unknownCompositeOp !== undefined ? { unknownCompositeOp: g.unknownCompositeOp } : {}),   // mode 是继承的，不认识的原文跟着
     };
     loc.parentArr.splice(loc.index, 1, leaf);
     next.activeId = nid;
@@ -199,6 +228,8 @@ export class LayerTree implements CollectorComponent {
       return {
         id: nid, name: p.name, visible: src.visible, opacity: src.opacity, mode: src.mode,
         clippingMask: src.clippingMask, lockAlpha: src.lockAlpha, pixelsRef: ref,
+        ...(src.carried ? { carried: src.carried } : {}),
+        ...(src.unknownCompositeOp !== undefined ? { unknownCompositeOp: src.unknownCompositeOp } : {}),
       };
     });
     const next = this._clone(this._json);
@@ -378,6 +409,7 @@ export class LayerTree implements CollectorComponent {
     const under = loc.parentArr[loc.index - 1] as TreeLeaf;
     under.opacity = 1;
     under.mode = "source-over";
+    delete under.unknownCompositeOp;
     under.clippingMask = merged.resultClipping;
     loc.parentArr.splice(loc.index, 1);
     next.activeId = under.id;
@@ -394,6 +426,7 @@ export class LayerTree implements CollectorComponent {
       if (n.id !== id) return;
       if (prop === "lockAlpha" && isGroupNode(n)) return;   // 组无 lockAlpha
       (n as unknown as Record<string, unknown>)[prop] = value;
+      if (prop === "mode") delete n.unknownCompositeOp;   // 人换了混合模式：以后写新的
       ok = true;
     });
     if (!ok) return false;
