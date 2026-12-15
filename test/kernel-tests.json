@@ -83,6 +83,7 @@
     "test/liquify-bicubic.test.mjs",
     "test/liquify-bilinear.test.mjs",
     "test/ora-tree.test.mjs",
+    "test/painting-background.test.mjs",
     "test/painting-workpiece.test.mjs",
     "test/pending-fill.test.mjs",
     "test/persp-component.test.mjs",

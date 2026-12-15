@@ -38,6 +38,7 @@ import { encodeDocToOra, decodeOraToPainting, paintingDataToEncodeDoc, type Deco
 import { FORMAT, judge, FormatTooNewError } from "./format/migrate.ts";   // 格式版本纪律：ora 的 major 比本版新 → open 拒开
 import { encodePngFromBytes, decodePngToBytes, type RgbaPlane } from "./png-codec.ts";
 import { isGroupNode, isUnreadableNode, type TreeNode } from "./workpiece/layer-tree.ts";
+import { shownBackgroundColor, type PaintingBackground } from "../common/painting-background.ts";
 import type {
   WeebPaintBackendInterface, BackendLayerNode, BackendUnreadableNode, BackendDocInfo, BackendChangeEvent,
   BackendOpResult, BackendAddResult, ResolvedBrushSnapshot, StrokeId, FilterSessionId,
@@ -96,9 +97,13 @@ function sniffFormat(u8: Uint8Array): "ora-zip" | "psd" | "png" | "image" {
   return "image";   // jpg/webp/… → 注入解码器
 }
 
+/** 新建的画的背景：显示、白色（ORA 4 工单第一节；user 12-13 同意的模型）。读进来的画照文件，不用这个。 */
+export const NEW_PAINTING_BACKGROUND: PaintingBackground = Object.freeze({ color: "#ffffff", visible: true });
+
 function blankData(meta: { width: number; height: number }): PaintingData {
   return {
     width: meta.width, height: meta.height, xres: "72", yres: "72",   // 新建的画写 72
+    background: NEW_PAINTING_BACKGROUND,
     activeId: 1, referenceLayerId: null,
     nodes: [{ id: 1, name: "Layer 1", visible: true, opacity: 1, mode: "source-over", clippingMask: false, lockAlpha: false, pixels: null }],
   };
@@ -107,6 +112,7 @@ function blankData(meta: { width: number; height: number }): PaintingData {
 function singleImageData(plane: RgbaPlane): PaintingData {
   return {
     width: plane.w, height: plane.h, xres: "72", yres: "72",   // 从一张图新建的画写 72
+    background: NEW_PAINTING_BACKGROUND,   // 从一张图新建的画同样（图在那一层里）
     activeId: 1, referenceLayerId: null,
     nodes: [{
       id: 1, name: "Layer 1", visible: true, opacity: 1, mode: "source-over", clippingMask: false, lockAlpha: false,
@@ -175,7 +181,7 @@ export class WeebPaintBackend implements WeebPaintBackendInterface {
     if (hooks?.writeGate) this._wp2.writeGate = (label) => hooks.writeGate!(label);   // 2026-11-08：锁着的画不开写令牌（壳注入）
     this._view = new PaintingView(this._wp2);
     this._history.attach(this._wp2);
-    this._layers = new LayersFace({ history: this._history, tree: this._wp2.layerTree!, tiles: this._wp2.layerTiles, port: this._view, status: hooks?.status, compositorBytes: inject.compositorBytes });
+    this._layers = new LayersFace({ history: this._history, tree: this._wp2.layerTree!, tiles: this._wp2.layerTiles, port: this._view, status: hooks?.status, compositorBytes: inject.compositorBytes, background: this._wp2.background });
     this._wp2.load(data);   // 令牌灌入 + 清栈 + markSaved（born-loaded 达成）
     this._wp2.onChange(() => this._emit());
   }
@@ -251,7 +257,8 @@ export class WeebPaintBackend implements WeebPaintBackendInterface {
     this._guard();
     // merged 合成（mergedimage/缩略图）：合成面可用则渲（per-tenant 注入，缺省全局接缝）；合成面缺席 →
     // null → 编码器抛，除非调用方明写 whenNoMergedImage（透明占位；层数据完整，mergedimage 只是预览件）。
-    const merged = this._compositor(this._view.layers, this._view.width, this._view.height);
+    //   背景显示着 = 最底下垫背景色，合成图不透明（和显示、导出图同一张图）；不显示 = 保留 alpha。
+    const merged = this._compositor(this._view.layers, this._view.width, this._view.height, shownBackgroundColor(this._view.background));
     const frozen = paintingDataToEncodeDoc(this._wp2.exportData());
     const blob = await encodeDocToOra(frozen, {
       wroteWith: this._inject.appVersion ?? "",
@@ -267,7 +274,7 @@ export class WeebPaintBackend implements WeebPaintBackendInterface {
 
   async exportImage(fmt: "png" | "jpg"): Promise<Uint8Array> {
     this._guard();
-    const merged = this._compositor(this._view.layers, this._view.width, this._view.height);
+    const merged = this._compositor(this._view.layers, this._view.width, this._view.height, shownBackgroundColor(this._view.background));
     if (!merged) throw new Error("exportImage: no compositor available (no GL/soft inject) — failing loudly, no placeholder output");
     if (fmt === "png") return encodePngFromBytes(merged.data, merged.w, merged.h);
     const enc = this._inject.jpgEncoder;
@@ -311,6 +318,8 @@ export class WeebPaintBackend implements WeebPaintBackendInterface {
 
   nodeIdByGuid(guid: string): number | null { this._guard(); return this._layers.idByGuid(guid); }
 
+  background(): PaintingBackground { this._guard(); return this._view.background; }
+
   isDirty(): boolean { this._guard(); return this._wp2.isDirty(); }
   markSaved(): void { this._guard(); this._wp2.markSaved(); }
 
@@ -337,6 +346,8 @@ export class WeebPaintBackend implements WeebPaintBackendInterface {
   layerSetActive(id: number): boolean { this._guard(); return this._layers.setActive(id); }
   layerClear(id: number): BackendOpResult { this._guard(); return this._layers.clearLayer(id); }
   setReferenceLayer(id: number | null): BackendOpResult { this._guard(); return this._layers.setReferenceLayer(id); }
+  backgroundSetColor(color: string): BackendOpResult { this._guard(); this._txGuard("backgroundSetColor"); return this._layers.setBackgroundColor(color); }
+  backgroundSetVisible(visible: boolean): BackendOpResult { this._guard(); this._txGuard("backgroundSetVisible"); return this._layers.setBackgroundVisible(visible); }
 
   // ── doc 几何 verbs（C8：MCP 验收点名 crop；doc-ops runDocTransform 的 headless 同构——
   //    同一批 substrate verbs（resizeAllLeaves exchange/树 setTreeProp/选区 pre-applied/persp remap），

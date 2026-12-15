@@ -22,6 +22,7 @@ import { t } from "./i18n/index.ts";
 import { makeRegistry } from "./registry.ts";
 import { encodeDocToOra, paintingDataToEncodeDoc } from "./backend/ora.ts";
 import { renderNodesToBytes } from "./backend/doc-render.ts";
+import { shownBackgroundColor } from "./common/painting-background.ts";
 import { WEEBPAINT_VERSION } from "./version.ts";
 import { renderDocToImageBlob } from "./session.ts";
 import type { PaintingView } from "./backend/workpiece/painting-view.ts";
@@ -74,7 +75,7 @@ registerExporter({
   encode: async (doc) => {
     // 导出给别的程序的 .ora 带真的合成图（以前这里没交，写出去的预览图是全透明的）；显卡不可用 = 编码器抛、导出失败并报出来。
     // 图层栈从冻结快照拿（连读不了的节点在内，原样写回）；合成图照旧从这一版读得了的图层合成。
-    return await encodeDocToOra(paintingDataToEncodeDoc(doc.exportData()), { wroteWith: WEEBPAINT_VERSION, mergedBytes: renderNodesToBytes(doc.layers as unknown[], doc.width, doc.height) });
+    return await encodeDocToOra(paintingDataToEncodeDoc(doc.exportData()), { wroteWith: WEEBPAINT_VERSION, mergedBytes: renderNodesToBytes(doc.layers as unknown[], doc.width, doc.height, shownBackgroundColor(doc.background)) });
   },
 });
 registerExporter({

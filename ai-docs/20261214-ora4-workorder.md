@@ -295,3 +295,32 @@
   - 三维的文件里要是存着画的图层的整数 id（指着哪一层），要换成 GUID：整数 id 现在每次打开照先后发，图层的先后一变就对不上。
   - 要逐字节比两次建出来的画的测试，先注入 GUID 的来源（上面第 10 条）。
 - 没碰：号（还是 3.0.0）；本仓 `CLAUDE.md`；图层面板（这一刀没有界面）。`src/backend/format/layout.ts` 头上的目录表改了一行字。大局图第 4 组本来就是实线框，表里加了一行（上面第 3 条）。
+
+## 第 4 刀做出来的样子
+
+> 2026-12-15 Claude Fable 5.2 · 同一个 worktree（分支 `ora4`，接在第 3 刀 `994aa762` 后面）· 没推开发版、没升版本号
+
+- 跑了：`npm test` 全套 1912 过、1 红（还是总账 lint 那一条指针，worktree 里路径找不到）；内核那一组 715 全过、泄漏 0；`tsc --noEmit` 过；GL smoke 过（里面新加两条真显卡的：垫一个颜色合成 ≡ 最底下多一张填满这个颜色的不透明图层，maxΔ = 0；不给颜色 = 保留 alpha）。真 app 无头探针这一刀没跑（没有界面；壳里只改了几处调用多传一个参数）。`api/` 没重打（合回 main 时打）。
+- 数据：`PaintingBackground = { color?, visible, unreadColor?, unreadVisibility? }`（`src/common/painting-background.ts`，内核的新文件）。部件 = `src/backend/workpiece/background-component.ts`（`PaintingWorkpiece.background`，进撤销）。`PaintingData`、编码器的 `EncodeDoc`、写 `stack.xml` 的 `OraDoc` 上多一个可以没有的 `background`；`exportData()` 交出来的一定有；`PaintingView.background` 是读口。
+- 两个操作在 `LayersFace`：`setBackgroundColor(color)`（标签 `backgroundColor`）、`setBackgroundVisible(visible)`（标签 `backgroundVisible`）。各一步撤销；和现在一样 = `{ ok: false, msg: "unchanged" }`、不占步；颜色不是 `#rrggbb` = `bad-color`。无头后端接口多三个：`background()`、`backgroundSetColor`、`backgroundSetVisible`。
+- 文件里：`<image … weebpaint:background-color="#rrggbb" weebpaint:background-visibility="visible|hidden">`，排在 `weebpaint:wrote-with` 后面、带着的属性前面。给了背景就明写 visibility，没有颜色不写 color。读：两个都没有 = 不显示、没有颜色。
+- 合成：垫不垫只有一个判断 `shownBackgroundColor()`；垫 = 合成器已有的铺底口，混合模式照着背景色算。哪些图垫、哪些不垫的表在 `ai-docs/20261103-pipelines.md` 末尾的追记里。
+- 和第四节写的不一样、或者第四节没写到的（都是 Claude Fable 5.2 定的，user 没逐条批）：
+  1. **`renderNodesToBytes` 不是自己带背景，是多了第四个参数**：它收的是一串节点、不是整幅画，向下合并、组烤成一张图层、盖印也走它，这几样要的是图层的像素，不能垫。所以交整幅画的调用方传 `shownBackgroundColor(doc.background)`，要图层像素的调用方不传（不传 = 和以前逐字节一样）。`DocCompositorBytesFn`、`renderNodesToCanvas`、`GLBoard.compositeToBytes`、`RasterService.compositeToBytes` 同样多一个参数。
+  2. **`GLBoard.composite()` 的 `docBg` 没拿掉**：第四节写的是宿主传的底「不进任何交出去的图」。现在做成：画自己的背景显示着 = 垫它、`docBg` 不起作用；不显示 = `docBg` 照旧起作用。原因：三维现在靠它放材质的底色，「背景色在三维里以谁为准」user 还没回（第五节），拿掉等于替 user 定了。三维收内核时不用马上改；要拿掉等 user 回了那一条。
+  3. **这一版读不了的值带着**：`background-color` 不是 `#rrggbb`、`background-visibility` 既不是 `visible` 也不是 `hidden` 时，原文收在 `unreadColor` / `unreadVisibility`，原样写回；合成时当没有颜色 / 不显示；人改了那一样之后原文就没了（撤销回得来）。和第 1 刀不认识的混合模式同一个做法。解码的结果多 `_unreadBackground`；**打开时那一句还没接**（壳里没有提示的字），留给第 6 刀。
+  4. **颜色的大小写照写的人**：`#12abEF` 读进来、写出去都是 `#12abEF`。
+  5. **改名前的前缀**（`webpaint:background-color`）这一版不读，进 `<image>` 的袋子带着。
+  6. **无头后端新建的画（`blank()`、从一张图 `open()`）= 背景显示、白色**（常量 `NEW_PAINTING_BACKGROUND`，在 `weebpaint-backend.ts`）。第四节没写、第六节第 6 刀写的是壳的 `newDoc`。放在这一刀是因为新建的画的背景只该有一处定：第 6 刀的壳直接用这个常量。连带的：**壳开机时的那一张空白画现在带白色背景**（它是 `blank()` 建的），存出来的合成图、导出的 PNG 是不透明的白底，第 6 刀之前没有界面关它；壳的 `newDoc` / `newTransientDoc` 建的画这一刀没动（没有背景 = 不显示）。这个中间状态不出门（第 1–6 刀一起合）。
+  7. **壳里交整幅画的几处这一刀就接了**（第四节的文件名单里没有）：保存的合成图（`session-state.ts`）、导出 `.ora`（`exporters.ts`）、导出图片的整幅（`session.ts`；只导出当前图层不垫）、参考窗的镜像（`side-windows.ts`）、录像的帧（`board.ts`）、`app.ts` 的三处注入。都是多传一个参数。不接的话第 6 刀有了界面之后，画布上有背景、存出来的合成图没有。导出底色的设置、「透明显示」、`board.ts` 的白纸常量没动（第 6 刀）：背景显示时结果已经不透明，导出底色和 defringe 这时不起作用。
+  8. **PSD**：背景那一张图层的名字「Background」、填满整幅、不透明、正常混合，是第一条记录（最底下）。
+  9. 显示着但没有颜色（界面造不出来；读别人的文件、或者老画第一次打开眼睛还没给颜色时）= 不垫，合成图保留 alpha。「第一次打开眼睛时颜色 = 白，并成一步」是第 6 刀的事。
+  10. 部件的写口没变化时不摸部件（不占撤销的步）；`load` 里背景色不是 `#rrggbb` = 开令牌之前抛。
+- 测试：新文件 `test/painting-background.test.mjs`（20 条，进了内核名单）：读写的有、没有、只有一个、读不了的值、旧前缀；新建的画；两个操作的撤销、标签、写门；软件显卡的合成（半透明的红 + 白 = 不透明的粉；关眼睛 = 和不垫的合成逐字节一样；正片叠底照着背景色算；向下合并不带背景）；ORA 存了再开、合成图和缩略图、没有背景的画；`GLBoard` 的 `composite` / `pickColor` / `compositeToBytes`；PSD 的图层数。`test/gl-smoke/harness.ts` 加两条（上面）。`test/fixtures/format/ora-reencode-golden.json` 重冻：17 份样本的 `<image>` 上各多一个 `weebpaint:background-visibility="hidden"`，别的一个字没变。
+- **给三维的**：
+  - 内核文件多两个：`src/common/painting-background.ts`、`src/backend/workpiece/background-component.ts`（都在内核的目录里，名单不用改）。`LayersFace` 的构造多一个必给的 `background`（三维要是自己建 `LayersFace` 要传 `wp.background`；经 `WeebPaintBackend` 的不用管）。
+  - `WeebPaintBackend.blank()` 和从一张图 `open()` 出来的画现在带白色、显示着的背景：`encodeOra` 的合成图和 `exportImage` 变成不透明的白底。三维创建画布时要别的颜色 = 建完调 `backgroundSetColor`；要透明 = `backgroundSetVisible(false)`。
+  - 自己注入 `compositorBytes` 的：签名多了第四个参数 `background`（`"#rrggbb"` 或者没有）。不接它 = 合成图不带背景色。照 `test/painting-background.test.mjs` 的 `mkInject` 写。
+  - `GLBoard.composite(doc, docBg)`：`doc.background` 显示着时垫它、`docBg` 不起作用；`doc` 是 `PaintingView` 时自动带着。三维现在传材质底色的做法在背景不显示时照旧。
+  - 三维绘制第 35 刀等的三样都有了：数据和两个操作、合成图带不带背景色、存进 ORA 读回来还在。
+- 没碰：号（还是 3.0.0）；`edit-lock-table.ts`（`backgroundVisible` 那一行是第 6 刀，这一刀里它按内容算、锁着不能动）；图层面板；本仓 `CLAUDE.md`。大局图第五组对过一遍，没改图。

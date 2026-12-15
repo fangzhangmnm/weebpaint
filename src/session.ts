@@ -20,6 +20,7 @@
 
 import { t } from "./i18n/index.ts";
 import { renderNodesToBytes } from "./backend/doc-render.ts";
+import { shownBackgroundColor } from "./common/painting-background.ts";
 import { areaResampleBytes } from "./backend/algorithms/resample-bytes.ts";
 import { encodePngFromBytes } from "./backend/png-codec.ts";
 import { defringeAlphaZero } from "./backend/algorithms/defringe.ts";
@@ -112,7 +113,9 @@ export async function renderDocToImageBlob(doc: PaintingView, mime = "image/png"
   const nodes = scope === "active"
     ? (doc.activeLayer ? [{ ...(doc.activeLayer as unknown as Record<string, unknown>), clippingMask: false }] : [])
     : (doc.layers as unknown[]);
-  let plane = nodes.length ? renderNodesToBytes(nodes, doc.width, doc.height) : { data: new Uint8ClampedArray(doc.width * doc.height * 4), w: doc.width, h: doc.height };
+  //   整幅画（scope 不是 "active"）：背景显示着 = 垫背景色、结果不透明（下面的导出底色、defringe 这时不起作用）；只导出当前节点 = 不垫，背景不是图层的像素。
+  const background = scope === "active" ? null : shownBackgroundColor(doc.background);
+  let plane = nodes.length ? renderNodesToBytes(nodes, doc.width, doc.height, background) : { data: new Uint8ClampedArray(doc.width * doc.height * 4), w: doc.width, h: doc.height };
   if (!plane) throw new Error("GL unavailable; cannot composite export image");
   // #16：裁剪到选区 bbox（合成仍整 doc 做——GL 合成一次性的，裁剪只是末端行拷贝）
   if (cropRect && cropRect.w > 0 && cropRect.h > 0) {

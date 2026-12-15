@@ -21,6 +21,8 @@ import { PendingFill } from "./pending-fill.ts";
 import { PerspComponent, type PerspHost } from "./persp-component.ts";
 import { LayerPixels } from "../tiles/tile-layer.ts";
 import { isGuid, newGuid } from "../../common/guid.ts";
+import { BackgroundComponent } from "./background-component.ts";
+import { isBackgroundColor, type PaintingBackground } from "../../common/painting-background.ts";
 
 // ---- 装载/导出的 plain data（解码器/编码器的唯一交换形；判别同 TreeNode："children" in n）----
 /** 节点上带着的（ORA 4 工单第 1 刀；意思见 layer-tree.ts 的 NodeCarried）。都可以没有。 */
@@ -52,6 +54,8 @@ export interface PaintingData {
   yres?: string;
   /** <image> 和根 <stack> 上带着的。 */
   stackXmlCarried?: StackXmlCarried;
+  /** 背景（ORA 4 工单第 4 刀）：一个颜色、一个眼睛。没有这个键 = 文件里没有背景 = 不显示、没有颜色（load 不猜、不补白）。exportData 交出来的一定有。 */
+  background?: PaintingBackground;
 }
 const carriedOf = (n: { carried?: CarriedXml; unknownCompositeOp?: string }): PaintingDataCarried => ({
   ...(n.carried ? { carried: n.carried } : {}),
@@ -77,6 +81,7 @@ export class PaintingWorkpiece extends Workpiece {
   readonly floatLayer: FloatLayerComponent; // recorded（不持久化，退出前 settle——T4b）
   readonly pendingFill: PendingFill;        // recorded（不持久化；fill 工具期非 null——T4c）
   readonly persp: PerspComponent;           // recorded（持久化去向=desk 文件；记账面=doc 变换 remap——T4d）
+  readonly background: BackgroundComponent; // recorded（进文件：stack.xml 的 <image> 上——ORA 4 工单第 4 刀）
 
   constructor(opts: WorkpieceOpts & {
     host?: TilesHost;
@@ -131,11 +136,15 @@ export class PaintingWorkpiece extends Workpiece {
     this.register(this.pendingFill, { undo: "recorded" });
     this.persp = new PerspComponent(this, opts.persp ?? memoryPerspHost());
     this.register(this.persp, { undo: "recorded" });
+    this.background = new BackgroundComponent(this);   // 出生 = 不显示、没有颜色；新建的画的白色背景由建画的地方给（load 的 data.background）
+    this.register(this.background, { undo: "recorded" });
   }
 
   /** 装载（杀 docRaw/adoptState 的后继）：令牌灌入 → 清栈 → markSaved。 */
   load(data: PaintingData): void {
     const tree = this._requireTree();
+    // 先查再开令牌：背景色不是 "#rrggbb" 的写法 = 交错了东西（从文件读来的画在解码时已经分出去了，见 ora-stack-xml.ts）。
+    if (data.background?.color !== undefined && !isBackgroundColor(data.background.color)) throw new Error(`PaintingWorkpiece.load: background color is not "#rrggbb" (${String(data.background.color)})`);
     const token = this.begin("load");
     this.layerTiles._suspendCollect(true);   // 树根记录携带全部所有权；tile diff 白收（马上清栈）
     let created: number[] = [];
@@ -157,6 +166,7 @@ export class PaintingWorkpiece extends Workpiece {
         width: data.width, height: data.height,
         ...docCarriedOf(data),
       });
+      this.background.replace(data.background);   // 没给 = 不显示、没有颜色
     } finally {
       for (const r of created) this.layerTiles.releaseTileset(r);   // 新根已收养——净移交
       this.layerTiles._suspendCollect(false);
@@ -187,6 +197,7 @@ export class PaintingWorkpiece extends Workpiece {
       activeId: v.activeId, referenceLayerId: v.referenceLayerId,
       nodes: walk(v.nodes),
       ...docCarriedOf(v),
+      background: this.background.view(),
     };
   }
 

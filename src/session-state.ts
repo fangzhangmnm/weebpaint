@@ -16,6 +16,7 @@ import { reportError } from "./error-badge.ts";
 import { setBrushColor } from "./color-panel.ts";
 import { thumbBlobFromBytes, setCurrentSessionName, triggerDownload } from "./session.ts";
 import { renderNodesToBytes } from "./backend/doc-render.ts";
+import { shownBackgroundColor } from "./common/painting-background.ts";
 import { encodeDocToOra, decodeOraToPainting, paintingDataToEncodeDoc, parseAppVersion, type DecodedPainting, type ExtraEntries } from "./backend/ora.ts";
 import { applyLoadedReferences, collectReferenceFilesForSave, clearCarriedReferences } from "./side-windows.ts";   // 参考目录（format 3）：载入灌注/保存收集
 import { FORMAT, judge, fmt, FormatTooNewError } from "./backend/format/migrate.ts";   // 格式版本纪律：按拍子判（app 版本号不参与）
@@ -498,7 +499,8 @@ async function _encodeCurrentOraWithPeek(): Promise<{ bytes: Blob; peek: Blob | 
   // merged（GL 合成字节，C3 全字节管线）与 freeze 在**同一同步刻**取自活 doc → mergedimage/缩略图/
   //   层数据三者一致。GL 不可用（context lost 中的 autosave）→ merged=null：ora 用透明占位、
   //   peek 省略——层数据照常落盘。
-  const merged = renderNodesToBytes(doc.layers, doc.width, doc.height);
+  //   背景显示着 = 合成图垫背景色、不透明（和画布上、导出图是同一张图；ORA 4 工单第 4 刀）。
+  const merged = renderNodesToBytes(doc.layers, doc.width, doc.height, shownBackgroundColor(doc.background));
   // v2 冻结形（T3b-2）：exportData 当场拷出全部字节（同步刻，与 merged 同源一致）→ 编码期任何
   //   编辑都追不进快照；无句柄、无 dispose。paintingDataToEncodeDoc 只是纯切片视图。
   const frozen = paintingDataToEncodeDoc(wp2.exportData());

@@ -180,7 +180,7 @@ const backend = WeebPaintBackend.blank({ width: 1024, height: 1024 }, {
   appVersion: WEEBPAINT_VERSION,
   // per-tenant 合成注入（C7）：本 backend 的 merged 合成面走 board GL（thunk——board 在下方 const，
   // 调用恒在 boot 后）。doc-render 全局接缝仍在（psd/session 等壳模块单租户消费，见下方 setDocCompositor*）。
-  compositorBytes: (nodes, w, h) => board.compositeNodesToBytes(nodes, w, h),
+  compositorBytes: (nodes, w, h, bg) => board.compositeNodesToBytes(nodes, w, h, bg ?? null),
   // T4d：desk persp 配置的读写口（doc 变换 remap 记账用；VP 编辑经 PerspComponent 收口，v0.8.29）
   persp: { snapshot: snapshotShapePersp, restore: restoreShapePersp, remap: remapShapePersp },
   hooks: {
@@ -277,8 +277,8 @@ const leftDial = mountLeftDial(els.leftDialMount, {
 const _disposeSizeKeyboard = bindSizeKeyboard({ board, leftDial });
 const _tileJobs = initTileJobs();
 // S9：doc→合成像素的唯一生产面接 GL board（导出/缩略图/mergedimage/PSD/参考窗镜像共用）。
-setDocCompositor((nodes, w, h) => board.compositeNodesToCanvas(nodes, w, h));   // interval + input 监听有 disposer（app-boot 测试要拆，否则 node 挂死）
-setDocCompositorBytes((nodes, w, h) => board.compositeNodesToBytes(nodes, w, h));   // v0.6.39 字节面（merge-down 等字节 op）
+setDocCompositor((nodes, w, h, bg) => board.compositeNodesToCanvas(nodes, w, h, bg ?? null));   // interval + input 监听有 disposer（app-boot 测试要拆，否则 node 挂死）
+setDocCompositorBytes((nodes, w, h, bg) => board.compositeNodesToBytes(nodes, w, h, bg ?? null));   // v0.6.39 字节面（merge-down 等字节 op）
 (globalThis as { __wpBootTeardown?: Array<() => void> }).__wpBootTeardown = [_disposeSizeKeyboard, _tileJobs.dispose];
 
 // 当前笔（ResolvedBrush）派生 + 引擎桥 = resolved-brush.ts makeCurrentBrush，input 前构造（见下）。手感数学全在 resolveBrush。

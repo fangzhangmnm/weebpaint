@@ -614,6 +614,21 @@ function rendertreeParity(glctx: BrowserGl2Port, add0: Add, out: FrameOut = "scr
   let realMd = 0;
   for (let k = 0; k < 4; k++) realMd = Math.max(realMd, Math.abs(pReal[k] - ref1[(300 * N + 300) * 4 + k]));
   add("rt:替身后无替身取色回真像素", realMd <= 4, `maxΔ=${realMd}`);
+
+  // ORA 4 工单第 4 刀（画的背景）：垫一个颜色合成 ≡ 最底下多一张填满这个颜色的不透明图层（真显卡；最底下的图层是正片叠底、半透明，混合模式照着底算）；
+  //   结果不透明。不给颜色 = 保留 alpha（有不到 255 的地方）。
+  const cBg = makeLayerCanvas(N, N, () => [51, 102, 204, 255]);
+  const BG = { isGroup: false, id: 90, opacity: 1, mode: "source-over", clippingMask: false, visible: true, bboxX: 0, bboxY: 0, bboxW: N, bboxH: N, canvas: cBg, pixels: pixelsFromCanvas(N, N, 0, 0, cBg) };
+  const withBg = raster.compositeToBytes([M, grp, D] as never, N, N, [], [], [51 / 255, 102 / 255, 204 / 255, 1]).data;
+  const asLayer = raster.compositeToBytes([BG, M, grp, D] as never, N, N).data;
+  const noBg = raster.compositeToBytes([M, grp, D] as never, N, N).data;
+  let bgMd = 0, bgMinA = 255, noBgMinA = 255;
+  for (let i = 0; i < withBg.length; i++) {
+    bgMd = Math.max(bgMd, Math.abs(withBg[i] - asLayer[i]));
+    if (i % 4 === 3) { bgMinA = Math.min(bgMinA, withBg[i]); noBgMinA = Math.min(noBgMinA, noBg[i]); }
+  }
+  add("rt:背景铺底 ≡ 最底下一张不透明图层（结果不透明）", bgMd <= 2 && bgMinA === 255, `maxΔ=${bgMd} minα=${bgMinA}`);
+  add("rt:不给背景 = 保留 alpha", noBgMinA < 255, `minα=${noBgMinA}`);
 }
 
 // ---- G) S8 brush GPU commit ≡ live：bakeStamps（原 commitBrushStroke；merge 同一 overlay shader → tile-diff 落层

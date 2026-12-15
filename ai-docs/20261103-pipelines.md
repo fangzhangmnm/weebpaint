@@ -221,3 +221,23 @@ CatsUp：GLBoard.composite（参数同 render，去掉屏幕那几个）→ Rend
 - v0.14.84：拆回改成一个图块一次 apply（那一块现在存着的字节贴上读回来的格），不再一段行程一次——CatsUp 规模探针量出来几百段 = 几百次 apply、每次都有固定花费，CPU 那一半比读整框还慢（wip2021 跨很多面：apply 9 → 178 ms）；按图块 = 几次。
 - 「全透明像素的颜色不算画」的依据（核对片「前后都全透明 = 没变」靠它；2026-11-11 核过）：会读底下像素的笔（涂抹、模糊 / 锐化、液化、变换）取样都先预乘；合成预乘、源 α = 0 不贡献；锁 α 在 α = 0 处换完颜色还是 α = 0。**app 里看不见；出 app 的文件里还带着**：.ora / 项目文件图层原样存，PNG 导出「防白边」默认开但能关——别的软件按直值缩放会出色边 = 周账 F-255。
 
+
+## 追记 2026-12-15（ORA 4 工单第 4 刀，Claude Fable 5.2；没推开发版，和第 1–6 刀一起出门）：画的背景
+
+背景 = 一个颜色、一个眼睛，文件一级的，不是图层。数据在 `PaintingWorkpiece.background`（`backend/workpiece/background-component.ts`），读口 `PaintingView.background`。
+
+| 操作 | 流程 | 写令牌的标签 |
+|---|---|---|
+| 改背景色 | `LayersFace.setBackgroundColor` → `BackgroundComponent.setColor`，一步撤销 | `backgroundColor`（内容） |
+| 开关背景的眼睛 | `LayersFace.setBackgroundVisible` → `BackgroundComponent.setVisible`，一步撤销 | `backgroundVisible`（看法、进文件；修改锁的表里那一行在第 6 刀加） |
+| 装入一幅画 | `PaintingWorkpiece.load` 的令牌里 `background.replace(data.background)`；没给 = 不显示、没有颜色 | `load` |
+
+合成：「垫不垫背景色」只有一个判断 = `shownBackgroundColor(background)`（`common/painting-background.ts`：显示而且有颜色才垫）。垫 = 合成器的铺底（`GLCompositor.fillBg`，和以前显示用的白纸、棋盘是同一个口），混合模式照着它算，结果不透明。
+
+| 交出去的图 | 垫不垫 | 在哪 |
+|---|---|---|
+| 画布上的一帧、只合成不上屏的那张、吸管 | 垫画自己的；不显示时才轮到宿主传的 `docBg` | `shell/gl-board.ts` 的 `render` / `composite` / `pickColor`（看 `GLDoc.background`） |
+| `mergedimage.png`、缩略图、导出图、PSD 的合成图、参考窗的镜像、录像的帧 | 垫（调用方把 `shownBackgroundColor(doc.background)` 传给 `renderNodesToBytes` / `renderNodesToCanvas` 的第四个参数） | `weebpaint-backend.ts`、`psd.ts`、`session-state.ts`、`exporters.ts`、`session.ts`、`side-windows.ts`、`board.ts` |
+| 向下合并、组烤成一张图层、盖印、只导出当前图层 | 不垫（要的是图层的像素） | 不传第四个参数 |
+
+文件：`stack.xml` 的 `<image>` 上 `weebpaint:background-color`、`weebpaint:background-visibility`（`backend/ora-stack-xml.ts`）。每一步碰多少东西：数据和读写不随画的大小涨；合成多一次整幅铺底（和以前铺白纸一样）。

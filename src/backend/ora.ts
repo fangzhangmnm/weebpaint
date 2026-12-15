@@ -40,6 +40,7 @@ import { encodePngFromBytes, decodePngToBytes } from "./png-codec.ts";
 import { buildStackXml, layerWritePlan, parseStackXml } from "./ora-stack-xml.ts";
 import type { ParsedNode, CarriedXml, StackXmlCarried, UnreadableStackNode } from "./ora-stack-xml.ts";
 import type { PaintingData, PaintingDataNode, PaintingDataLeaf } from "./workpiece/painting-workpiece.ts";
+import type { PaintingBackground } from "../common/painting-background.ts";
 
 // encode 消费面（T3b-2 起纯结构 duck-type）：叶必须带 getImageData（v0.6.44 真机教训——unsafe cast
 // 曾把缺方法漏过 tsc）。activeId/referenceLayerId 必填（v0.7.8 FrozenDoc 漏抄 referenceLayerId 教训）。
@@ -67,6 +68,8 @@ type EncodeDoc = {
   width: number; height: number; layers: readonly EncodeNode[];
   activeId: number | null; referenceLayerId: number | null;
   xres?: string; yres?: string; stackXmlCarried?: StackXmlCarried;
+  /** 这幅画的背景（一个颜色、一个眼睛）：写在 stack.xml 的 <image> 上。没有这个键 = 不写那两个属性。合成图带不带背景色是调用方渲 mergedBytes 时的事，编码器不垫。 */
+  background?: PaintingBackground;
 };
 const encodeCarriedOf = (n: EncodeCarried & { guid?: string }): EncodeCarried & { guid?: string } => ({
   ...(n.guid !== undefined ? { guid: n.guid } : {}),
@@ -130,6 +133,7 @@ export function paintingDataToEncodeDoc(data: PaintingData): EncodeDoc {
     ...(data.xres !== undefined ? { xres: data.xres } : {}),
     ...(data.yres !== undefined ? { yres: data.yres } : {}),
     ...(data.stackXmlCarried ? { stackXmlCarried: data.stackXmlCarried } : {}),
+    ...(data.background ? { background: data.background } : {}),
   };
 }
 // ---- 参考窗（format 3）：本 codec 对参考目录**零知识**——整个 `.weebpaint/references/` 原样进出，
@@ -201,6 +205,8 @@ export interface DecodedPainting {
   _guidsIssued: { missing: number; duplicate: number };
   /** 这份画里这一版不认识的 composite-op（原文，不重复，按读到的先后）：那些图层合成时当正常、原文带着。壳拿它在打开时说一句。没有 → 空。 */
   _unknownCompositeOps: string[];
+  /** 背景的两个属性里这一版读不了的值的原文（ORA 4 工单第 4 刀）：原样带着，合成时当没有颜色 / 不显示。都读得了 → 空对象。 */
+  _unreadBackground: { color?: string; visibility?: string };
 }
 // 加密对本 codec **不可见**（v235 起）：encode 永远出明文 ora、decode 永远收明文 ora。
 // 包壳/解壳全在 store 深模块（flow.save/load/push/pull 自动处理；密码经 crypt seam）。
@@ -261,8 +267,8 @@ async function renderThumbnailAdaptive(merged: MergedImage, filled: MergedImage,
  * ══ zip 布局契约（format 3，2026-09-29 持久化立宪；format 2 = 2026-08-30 user 拍板；动布局必须上报+附目录表 = CLAUDE.md 纪律）══
  * 终态目录表（写端唯一形状）：
  *   mimetype                              ← ORA spec 强制第一
- *   stack.xml                             ← 结构 + wrote-with / weebpaint:format
- *   mergedimage.png                       ← spec；alpha 为 0 的 texel 的 RGB 是 defringe 填的（2026-12-15）
+ *   stack.xml                             ← 结构 + wrote-with / weebpaint:format；<image> 上有背景（weebpaint:background-color / -visibility，ORA 4 工单第 4 刀）
+ *   mergedimage.png                       ← spec；背景显示时带背景色、不透明；不显示时保留 alpha，alpha 为 0 的 texel 的 RGB 是 defringe 填的（2026-12-15）
  *   data/<guid>.png × N                   ← spec；人画的像素原样，不填；照图层的 GUID 起名（ORA 4 工单第 3 刀；之前是 data/layer<id>.png）
  *   <读不了的图层指着的文件>              ← 原路径原样（第 2 刀）
  *   .weebpaint/timelapse.mp4 / .json      ← 录像（format 2 起 mp4 与 json 团圆）
@@ -463,6 +469,11 @@ export async function decodeOraToPainting(blob: Blob, opts: { newGuid?: () => st
       ...(meta.xres !== null ? { xres: meta.xres } : {}),
       ...(meta.yres !== null ? { yres: meta.yres } : {}),
       stackXmlCarried: meta.stackXmlCarried,
+      background: meta.background,   // 文件里没有 = 不显示、没有颜色（不猜、不补白）
+    },
+    _unreadBackground: {
+      ...(meta.background.unreadColor !== undefined ? { color: meta.background.unreadColor } : {}),
+      ...(meta.background.unreadVisibility !== undefined ? { visibility: meta.background.unreadVisibility } : {}),
     },
     _guidsIssued: meta.guidsIssued,
     _unknownCompositeOps: unknownOps,

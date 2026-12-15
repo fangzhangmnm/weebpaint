@@ -24,10 +24,15 @@
 //   读不了的 <layer>（src 不是 PNG）：它是图层，发的 GUID 写进带着的那个元素的 weebpaint:guid 上（别的原样）。
 //   不认识的元素：这一版不知道它的属性是什么意思，元素一个字不改——它自己有 weebpaint:guid 就用它的（不认识的元素的先占，别的节点和它重复就让开），
 //     没有的话内存里发一个、不写进文件。
+// 背景（ORA 4 工单第 4 刀，2026-12-15）：文件一级的，写在 <image> 上——weebpaint:background-color="#rrggbb"、weebpaint:background-visibility="visible" / "hidden"
+//   （两个词照规范里图层的 visibility）。写：调用方给了背景就两个都明写，没有颜色就不写 color 那一个。
+//   读：两个属性都没有（老画、别的程序存过的画）= 不显示、没有颜色，不猜、不补白；只有一个 = 另一个照「没有」读（没有 visibility = 不显示）。
+//   值这一版读不了的（color 不是 "#rrggbb"、visibility 是别的词）：原文收着、原样写回，合成时当没有颜色 / 不显示（和不认识的 composite-op 同一个做法）。
 
 import { FORMAT, readOraStamp, type Stamp } from "./format/migrate.ts";   // 格式版本纪律：ora 的拍子 SSoT
 import type { CarriedXml, StackXmlCarried, UnreadableStackNode } from "./workpiece/layer-tree.ts";
 import { isGuid, newGuid } from "../common/guid.ts";
+import { NO_BACKGROUND, cleanBackground, isBackgroundColor, type PaintingBackground } from "../common/painting-background.ts";
 export type { CarriedXml, StackXmlCarried, UnreadableStackNode };
 
 // 写入端读到的节点 / doc 的最小结构（doc.js 本体仍未类型化）。
@@ -66,6 +71,8 @@ export interface OraDoc {
   yres?: string;
   /** <image> 和根 <stack> 上带着的；没有 = <image> 上什么都不多写，根 <stack> 写 name="root"。 */
   stackXmlCarried?: StackXmlCarried;
+  /** 这幅画的背景：给了 = <image> 上明写 weebpaint:background-visibility（有颜色再加 weebpaint:background-color）；没有这个键 = 两个都不写。 */
+  background?: PaintingBackground;
 }
 
 // 读取端产出的 spec 节点。guid 是定下来的（文件里的，或者刚发的）；内存里的整数 id 由 decode 照先后发。
@@ -107,7 +114,9 @@ function escapeCarriedText(s: string): string {
 // ---- 带着：这一版认识的属性名（别的都进袋子）----
 // 私有属性两个前缀都算认识：weebpaint:*（现在写的）和 webpaint:*（2026-08-20 改名前的，读的时候兜底、写的时候写成 weebpaint:*）。
 const wpNames = (names: readonly string[]): string[] => names.flatMap((n) => [`weebpaint:${n}`, `webpaint:${n}`]);
-const KNOWN_IMAGE_ATTRS: ReadonlySet<string> = new Set(["version", "w", "h", "xres", "yres", "xmlns:weebpaint", ...wpNames(["format", "format-minor", "format-patch", "wrote-with"])]);
+// 背景的两个属性只有 weebpaint: 一个前缀（改名前没有这两个；旧前缀写的同名属性这一版不读，进袋子带着）。
+const BG_COLOR_ATTR = "weebpaint:background-color", BG_VISIBILITY_ATTR = "weebpaint:background-visibility";
+const KNOWN_IMAGE_ATTRS: ReadonlySet<string> = new Set(["version", "w", "h", "xres", "yres", "xmlns:weebpaint", ...wpNames(["format", "format-minor", "format-patch", "wrote-with"]), BG_COLOR_ATTR, BG_VISIBILITY_ATTR]);
 const KNOWN_GROUP_ATTRS: ReadonlySet<string> = new Set(["name", "opacity", "visibility", "composite-op", "isolation", "x", "y", ...wpNames(["id", "guid", "clipping", "active"])]);
 const KNOWN_LAYER_ATTRS: ReadonlySet<string> = new Set(["name", "src", "x", "y", "opacity", "visibility", "composite-op", ...wpNames(["id", "guid", "clipping", "active", "lock-alpha", "reference"])]);
 
@@ -337,6 +346,12 @@ export function buildStackXml(doc: OraDoc, wroteWithVersion = "", warn?: (msg: s
   const wroteWith = wroteWithVersion;
   // xres / yres：文件里是什么就写什么，没有就不写（新建的画由建它的地方给 72）。
   const res = `${doc.xres !== undefined ? ` xres="${escapeCarriedAttr(doc.xres)}"` : ""}${doc.yres !== undefined ? ` yres="${escapeCarriedAttr(doc.yres)}"` : ""}`;
+  // 背景：给了就两个都明写（没有颜色不写 color）；读不了的原文先于读得了的值（人改过之后原文就没了）。
+  const bg = doc.background;
+  const bgColor = bg ? (bg.unreadColor ?? bg.color) : undefined;
+  const bgAttrs = bg
+    ? `${bgColor !== undefined ? ` ${BG_COLOR_ATTR}="${escapeCarriedAttr(bgColor)}"` : ""} ${BG_VISIBILITY_ATTR}="${escapeCarriedAttr(bg.unreadVisibility ?? (bg.visible ? "visible" : "hidden"))}"`
+    : "";
   const sc = doc.stackXmlCarried;
   const imageCarried = carriedAttrsXml(sc?.image, KNOWN_IMAGE_ATTRS, "<image>").map((a) => ` ${a}`).join("");
   // 根 <stack> 的属性整个带着（这一版一个都不读）；没有带着的（新建的画）= name="root"。
@@ -344,7 +359,7 @@ export function buildStackXml(doc: OraDoc, wroteWithVersion = "", warn?: (msg: s
   const before = (sc?.imageChildrenBeforeRootStack ?? []).map((k) => `  ${k}\n`).join("");
   const after = (sc?.image?.children ?? []).map((k) => `  ${k}\n`).join("");
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<image version="0.0.3" w="${doc.width}" h="${doc.height}"${res} xmlns:weebpaint="https://github.com/fangzhangmnm/weebpaint/ns" weebpaint:format="${FORMAT.ora.major}" weebpaint:format-minor="${FORMAT.ora.minor}" weebpaint:format-patch="${FORMAT.ora.patch}" weebpaint:wrote-with="${escapeXml(wroteWith)}"${imageCarried}>
+<image version="0.0.3" w="${doc.width}" h="${doc.height}"${res} xmlns:weebpaint="https://github.com/fangzhangmnm/weebpaint/ns" weebpaint:format="${FORMAT.ora.major}" weebpaint:format-minor="${FORMAT.ora.minor}" weebpaint:format-patch="${FORMAT.ora.patch}" weebpaint:wrote-with="${escapeXml(wroteWith)}"${bgAttrs}${imageCarried}>
 ${before}  <stack${rootAttrs}>
 ${nodes.join("\n")}
   </stack>
@@ -480,6 +495,17 @@ function parseChildren(stackEl: Element, off: { x: number; y: number }, groupNs:
   return kids.map((k) => parseNode(k, off, groupNs, pc));
 }
 
+/** <image> 上的背景（规矩见文件头）。 */
+function parseBackground(image: Element): PaintingBackground {
+  const c = image.getAttribute(BG_COLOR_ATTR), v = image.getAttribute(BG_VISIBILITY_ATTR);
+  if (c === null && v === null) return NO_BACKGROUND;
+  return cleanBackground({
+    ...(c === null ? {} : isBackgroundColor(c) ? { color: c } : { unreadColor: c }),
+    visible: v === "visible",
+    ...(v === null || v === "visible" || v === "hidden" ? {} : { unreadVisibility: v }),
+  });
+}
+
 /** opts.layerSourceReadable：<layer> 的 src 指的文件这一版读不读得了（调用方看 zip 里那个文件的开头）；答「读不了」的 <layer> 成为读不了的节点。不给 = 都当读得了。
  *  opts.newGuid：发新 GUID 的来源（不给 = common/guid.ts 的 newGuid）。 */
 export function parseStackXml(xmlText: string, opts: { layerSourceReadable?: LayerSourceReadable; newGuid?: () => string } = {}): {
@@ -490,6 +516,8 @@ export function parseStackXml(xmlText: string, opts: { layerSourceReadable?: Lay
   xres: string | null; yres: string | null;
   /** <image> 和根 <stack> 上带着的（根 <stack> 的属性整个在里面，所以只要有根 <stack> 就不是空的）。 */
   stackXmlCarried: StackXmlCarried;
+  /** 这幅画的背景。文件里两个属性都没有 = 不显示、没有颜色（NO_BACKGROUND）。 */
+  background: PaintingBackground;
 } {
   const dom = new DOMParser().parseFromString(xmlText, "application/xml");
   const err = dom.querySelector("parsererror");
@@ -521,5 +549,5 @@ export function parseStackXml(xmlText: string, opts: { layerSourceReadable?: Lay
   };
   const wroteWith = wpAttr(image, "wrote-with") || null;
   const formatStamp = readOraStamp({ format: wpAttr(image, "format"), minor: wpAttr(image, "format-minor"), patch: wpAttr(image, "format-patch") });   // 无戳（改名前存量）= 0.0.0
-  return { w, h, nodes, wroteWith, formatVersion: formatStamp.major, formatStamp, guidsIssued: { missing: gc.issuedMissing, duplicate: gc.reissuedDuplicate }, xres: image.getAttribute("xres"), yres: image.getAttribute("yres"), stackXmlCarried };
+  return { w, h, nodes, wroteWith, formatVersion: formatStamp.major, formatStamp, guidsIssued: { missing: gc.issuedMissing, duplicate: gc.reissuedDuplicate }, xres: image.getAttribute("xres"), yres: image.getAttribute("yres"), stackXmlCarried, background: parseBackground(image) };
 }

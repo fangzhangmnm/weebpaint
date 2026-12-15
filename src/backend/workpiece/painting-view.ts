@@ -23,6 +23,7 @@ import type { PaintingWorkpiece, PaintingData } from "./painting-workpiece.ts";
 import type { LayerTiles } from "./layer-tiles.ts";
 import { isGroupNode, isUnreadableNode, type TreeNode, type TreeLeaf, type CarriedXml, type StackXmlCarried, type UnreadableStackNode } from "./layer-tree.ts";
 import type { Selection } from "../selection.ts";
+import type { PaintingBackground } from "../../common/painting-background.ts";
 
 // ---- 层数上限策略（C3：随 doc.ts 拆除迁入；board/_configureDocMemory 同款消费）----
 export const LAYER_HARD_CEIL = 64;
@@ -279,6 +280,8 @@ export class PaintingView {
   get xres(): string | undefined { return this._tree.view().xres; }
   get yres(): string | undefined { return this._tree.view().yres; }
   get stackXmlCarried(): StackXmlCarried | undefined { return this._tree.view().stackXmlCarried; }
+  /** 这幅画的背景（一个颜色、一个眼睛）。合成、显示、编码器从这里拿；改走 LayersFace.setBackgroundColor / setBackgroundVisible。 */
+  get background(): PaintingBackground { return this._wp.background.view(); }
   /** 这一版读得了的图层和组（合成、画笔、导出图走这里）。读不了的节点不在里面。 */
   get layers(): ViewNode[] { this._sync(); return this._nodes; }
   /** 整个图层栈，连读不了的节点在内（图层面板、同级位置的计算走这里）。 */

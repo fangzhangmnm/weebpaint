@@ -14,6 +14,8 @@ import { isUnreadableNode, type LayerTree, type LayerPropKey } from "./workpiece
 import type { LayerTiles, Rect } from "./workpiece/layer-tiles.ts";
 import { isViewUnreadable, type PaintingView, type ViewLeaf, type ViewNode } from "./workpiece/painting-view.ts";
 import { renderNodesToBytes, type DocCompositorBytesFn } from "./doc-render.ts";
+import type { BackgroundComponent } from "./workpiece/background-component.ts";
+import { isBackgroundColor } from "../common/painting-background.ts";
 
 export type OpStatus = { ok: true } | { ok: false; msg?: string };
 export interface TreeStatuses { undoStatus?: string; redoStatus?: string }
@@ -28,9 +30,12 @@ export class LayersFace {
   private _port: PaintingView;
   private _status: (msg: string) => void;
   private _compositor: DocCompositorBytesFn;
+  private _background: BackgroundComponent;
 
   constructor(deps: {
     history: History; tree: LayerTree; tiles: LayerTiles; port: PaintingView; status?: (msg: string) => void;
+    /** 这幅画的背景部件（PaintingWorkpiece.background）。 */
+    background: BackgroundComponent;
     /** per-tenant 合成注入（C7）：多 backend 并存时各持己面；缺省回落 doc-render 全局接缝（壳单租户）。 */
     compositorBytes?: DocCompositorBytesFn;
   }) {
@@ -40,6 +45,7 @@ export class LayersFace {
     this._port = deps.port;
     this._status = deps.status ?? (() => {});
     this._compositor = deps.compositorBytes ?? renderNodesToBytes;
+    this._background = deps.background;
   }
 
   /** o.statuses → step.hint（undo/redo 时报状态栏；非权威附注）。 */
@@ -166,6 +172,23 @@ export class LayersFace {
     if (!this._tree.leafById(id)) return { ok: false, msg: "layer gone" };
     const r = this._point("clearLayer", o, () => this._tiles.clearLayer(id));
     return r.ok ? { ok: true } : { ok: false, msg: r.msg };
+  }
+
+  // ---- 背景（ORA 4 工单第 4 刀）：一个颜色、一个眼睛；文件一级的，不是图层。两个操作各自一个标签、各自一步撤销。----
+
+  /** 改背景色（"#rrggbb"）。标签 backgroundColor = 内容。msg="bad-color"（不是这个写法）| "unchanged"（和现在一样，不占撤销的步）。 */
+  setBackgroundColor(color: string, statuses?: TreeStatuses, o?: RunOpts): OpStatus {
+    if (!isBackgroundColor(color)) return { ok: false, msg: "bad-color" };
+    const r = this._point("backgroundColor", { ...o, statuses }, () => this._background.setColor(color));
+    if (!r.ok) return { ok: false, msg: r.msg };
+    return r.value ? { ok: true } : { ok: false, msg: "unchanged" };
+  }
+
+  /** 开关背景的眼睛。标签 backgroundVisible = 看法（进文件）。msg="unchanged"。 */
+  setBackgroundVisible(visible: boolean, statuses?: TreeStatuses, o?: RunOpts): OpStatus {
+    const r = this._point("backgroundVisible", { ...o, statuses }, () => this._background.setVisible(visible));
+    if (!r.ok) return { ok: false, msg: r.msg };
+    return r.value ? { ok: true } : { ok: false, msg: "unchanged" };
   }
 
   // ---- GUID（ORA 4 工单第 3 刀）：文件里指着节点的地方用 GUID；id 是内存里的句柄，这两个口在两边之间换。读口，不要令牌。----

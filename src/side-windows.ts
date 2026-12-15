@@ -34,6 +34,7 @@ import { registerFloatingWindow, floatingTopFloor, type FloatingWindowHandle } f
 import { togglePopupMenu } from "@internal/workbench-elements";   // 参考窗 ＋ 菜单端口（挂 body；组件在包里，菜单由宿主注入）
 import { desk } from "./workbench-state.ts";
 import { renderNodesToCanvas } from "./backend/doc-render.ts";
+import { shownBackgroundColor } from "./common/painting-background.ts";
 import { pickCloudImage } from "./cloud-picker-host.ts";
 import { reportError } from "./error-badge.ts";
 import type { AppContext } from "./app-context.ts";
@@ -67,7 +68,7 @@ function _syncRefMenuState() { if (els.menuReference) setMenuItem(els.menuRefere
 // 同 board docBg）。组件只吃这个 provider；返回 null = GL 不可用 → 组件保留上帧。
 let _liveCanvas: HTMLCanvasElement | null = null;
 function composeLiveFrame(): RefLiveSource | null {
-  const merged = renderNodesToCanvas(doc.layers, doc.width, doc.height);
+  const merged = renderNodesToCanvas(doc.layers, doc.width, doc.height, shownBackgroundColor(doc.background));   // 镜像 = 画布上看到的：背景显示着就垫背景色
   if (!merged) return null;
   const W = doc.width, H = doc.height;
   if (!_liveCanvas) _liveCanvas = document.createElement("canvas");

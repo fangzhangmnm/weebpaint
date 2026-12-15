@@ -16,6 +16,7 @@ import type { GLDoc, GLLeaf } from "./shell/gl-board.ts";
 import type { PaintingView, ViewLeaf } from "./backend/workpiece/painting-view.ts";
 import { layerByteBudget } from "./backend/workpiece/painting-view.ts";
 import { eachViewLeaf } from "./backend/workpiece/painting-view.ts";
+import { shownBackgroundColor } from "./common/painting-background.ts";
 import type { LayerPixels } from "./backend/tiles/tile-layer.ts";
 
 // ---- 本文件用到的结构类型（局部定义，只覆盖 board 实际访问的成员）----
@@ -948,17 +949,18 @@ export class Board {
   }
   // S9 导出/缩略图/mergedimage/镜像的合成面（doc-render.setDocCompositor 的后端）：透明底。
   //   C1：GL 域只吐字节（src/gl 零 canvas）；canvas 包装（屏显域）在壳侧这里做。
-  compositeNodesToCanvas(nodes: readonly unknown[], docW: number, docH: number): HTMLCanvasElement | null {
-    const b = this.compositeNodesToBytes(nodes, docW, docH);
+  //   background（ORA 4 工单第 4 刀）：给了 "#rrggbb" = 最底下垫这个颜色；不给 = 透明底。给不给由调用方定（backend/doc-render.ts DocCompositorBytesFn）。
+  compositeNodesToCanvas(nodes: readonly unknown[], docW: number, docH: number, background: string | null = null): HTMLCanvasElement | null {
+    const b = this.compositeNodesToBytes(nodes, docW, docH, background);
     if (!b) return null;
     const canvas = document.createElement("canvas"); canvas.width = b.w; canvas.height = b.h;
     canvas.getContext("2d")!.putImageData(new ImageData(b.data, b.w, b.h), 0, 0);
     return canvas;
   }
   // 字节合成面（doc-render.setDocCompositorBytes 的后端；merge-down 等字节 op 用）。
-  compositeNodesToBytes(nodes: readonly unknown[], docW: number, docH: number): { data: Uint8ClampedArray; w: number; h: number } | null {
+  compositeNodesToBytes(nodes: readonly unknown[], docW: number, docH: number, background: string | null = null): { data: Uint8ClampedArray; w: number; h: number } | null {
     if (!this._glBoard) return null;
-    return this._glBoard.compositeToBytes(nodes as unknown as Parameters<GLBoard["compositeToBytes"]>[0], docW, docH);
+    return this._glBoard.compositeToBytes(nodes as unknown as Parameters<GLBoard["compositeToBytes"]>[0], docW, docH, [], [], background);
   }
 
   // timelapse 采帧专用（v0.9.18，user：「录的应该是画画步骤看到的样子」）：一次性合成 + 调整替身 +
@@ -966,7 +968,7 @@ export class Board {
   compositeDisplayBytes(nodes: readonly unknown[], docW: number, docH: number): { data: Uint8ClampedArray; w: number; h: number } | null {
     if (!this._glBoard) return null;
     return this._glBoard.compositeToBytes(nodes as unknown as Parameters<GLBoard["compositeToBytes"]>[0], docW, docH,
-      this._glSurrogates(), this._glFillOverlays());
+      this._glSurrogates(), this._glFillOverlays(), shownBackgroundColor(this.doc.background));   // 录的 = 看到的：背景显示着就垫背景色
   }
 
   // 吸管 composite 取色（S8c，spec:243-244）：GL 一次性合成（compositeOnce，不建缓存）+ 1px readback。

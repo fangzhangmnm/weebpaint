@@ -34,7 +34,7 @@ export interface BackendUnreadableNode {
   fileBytes: number;
 }
 export interface BackendDocInfo {
-  // backgroundColor 已删（2026-08-10 user 拍板 ORA 对齐：doc 无纸色，透明即透明）
+  // 2026-08-10 删过 backgroundColor（doc 无纸色）；2026-12-15 背景回来了、形状不一样：background() 另一个读口（一个颜色、一个眼睛，ORA 4 工单第 4 刀）。
   width: number; height: number;
   activeId: number | null; referenceLayerId: number | null;
   layerCount: number;                     // 叶计数（maxLayers 预算对照）
@@ -84,6 +84,9 @@ export interface WeebPaintBackendInterface {
   unreadableNodes(): BackendUnreadableNode[];   // 读不了的节点（没有 = 空）
   /** 按 GUID 找节点（图层、图层组、读不了的节点都算），交回它的 id；这幅画里没有 = null。 */
   nodeIdByGuid(guid: string): number | null;
+  /** 这幅画的背景：一个颜色（"#rrggbb"，可以没有）、一个眼睛。显示而且有颜色 = encodeOra 的合成图和缩略图、exportImage 最底下垫这个颜色，结果不透明。
+   *  unreadColor / unreadVisibility = 文件里这一版读不了的值的原文（原样写回；合成时当没有颜色 / 不显示）。 */
+  background(): { color?: string; visible: boolean; unreadColor?: string; unreadVisibility?: string };
   isDirty(): boolean;
   markSaved(): void;
 
@@ -99,6 +102,9 @@ export interface WeebPaintBackendInterface {
   layerSetActive(id: number): boolean;
   layerClear(id: number): BackendOpResult;
   setReferenceLayer(id: number | null): BackendOpResult;
+  // 背景（各一步撤销；没变 = { ok: false, msg: "unchanged" }，不占步）
+  backgroundSetColor(color: string): BackendOpResult;      // "#rrggbb"；别的写法 = { ok: false, msg: "bad-color" }
+  backgroundSetVisible(visible: boolean): BackendOpResult;
 
   // ── doc 几何（C8 MCP 验收点名 crop；其余 doc 几何 verbs 随后棒逐条过——§6.3 留白纪律）──
   // 允许负向扩张（x/y<0、w/h>doc——doc-ops v127 语义）；尺寸 1..8192；选区随裁剪映射、persp VP 平移。
