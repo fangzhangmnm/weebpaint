@@ -137,7 +137,7 @@ describe("edit-lock · 硬盘上的单个文件（不经过库；锁跟着这一
 describe("edit-lock · 分类表（src/edit-lock-table.ts）——「锁着时什么能动」只此一处", () => {
   // user 2026-11-08：「这些看法…你可以修，但只是说…没法保存到文件里」「每个 app 要给自己分类，同意，就逼出窄接口」
   it("名单是明文的：图层可见性（进文件）、选区（不进文件）；别的一律内容", () => {
-    eq(Object.keys(LOOK_OPS).sort().join(), "layerVisible,selection");
+    eq(Object.keys(LOOK_OPS).sort().join(), "backgroundVisible,layerVisible,selection");
     eq(lookOpInFile("layerVisible"), true); eq(lookOpInFile("selection"), false);
     for (const content of ["layerProp", "stroke", "addLayer", "fill", "floatTransform", "liftFloat", "clearSelectionPixels", "cutClip", "selection+fill", "toString", "__proto__", "", undefined, null]) {
       eq(isLookOp(content), false, String(content)); eq(lookOpInFile(content), false, String(content));

@@ -1,7 +1,7 @@
 // 「未来版本写的」合成样本（家族格式版本纪律 F-69 护栏 3 / 4，统筹 2026-10-21）。created 2026-10-21 by Claude Opus 5.5
 // 用当前写入器写一张小画，再按「更新版本的写入器会写成什么样」改字节：
 //   synthetic/future-minor/all-parts.ora —— 每个子结构的 minor 都比本版新，并各带一个本版不认识的键：
-//       stack.xml weebpaint:format-minor="1"；desk minor 2 + 顶层 futureDesk；录像 json minor 1 + 顶层 futureTimelapse（不带 mp4，
+//       stack.xml weebpaint:format-minor="1"；desk minor 2（4 那一代的那份是 minor 9：desk 2026-12-15 已经到 1.2.0）+ 顶层 futureDesk；录像 json minor 1 + 顶层 futureTimelapse（不带 mp4，
 //       让录像状态机走真写入器 toJson 而不是检疫原样）；参考清单 minor 9 + 顶层 futureDeck；外加一个 `.weebpaint/future-notes.json` entry。
 //     测：打开 → 改一笔 → 存 → 再读，未知键和未知 entry 都还在，拍子写成本版的（test/format-samples.test.mjs「未来 minor」节 + F11 探针）。
 //   synthetic/future-major/ora-4.ora —— stack.xml weebpaint:format="4"（整张 major 更新）：壳层拒开、无头 backend.open 抛。
@@ -73,7 +73,7 @@ const tl = new TimelapseDocState();
 tl.startRecording({ aspectW: 16, aspectH: 9, longEdge: 512 });
 await forge(outputs[0], { desk: desk.Serialize(), referenceFiles: encodeDeck(deck.snapshot(), { app: "weebpaint" }), timelapse: { json: tl.toJson(0), mp4: new Uint8Array(0) } }, (files) => {
   editXml(files, (x) => x.replace(/weebpaint:format-minor="\d+"/, 'weebpaint:format-minor="1"'));
-  editJson(files, DESK_PATH, (j) => ({ ...j, minor: 2, futureDesk: { gizmo: true, level: 3 } }));
+  editJson(files, DESK_PATH, (j) => ({ ...j, minor: 9, futureDesk: { gizmo: true, level: 3 } }));
   editJson(files, TIMELAPSE_JSON_PATH, (j) => ({ ...j, minor: 1, futureTimelapse: "keep me" }));
   editJson(files, ".weebpaint/references/manifest.json", (j) => ({ ...j, minor: 9, futureDeck: ["a", "b"] }));
   files[".weebpaint/future-notes.json"] = enc.encode(JSON.stringify({ hello: "from a newer WeebPaint" }));

@@ -129,8 +129,8 @@ export class Board {
   _cursor: Cursor | null;
   _showCursor: boolean;
   _voidColor: string;
-  _voidDotColor: string;    // 透明显示模式：点网格色 + doc 细框色（CSS --void-dot，微不可见的低对比；框点同色同软度，user 2026-08-20）
-  _showCheckerboard: boolean;
+  _voidDotColor: string;    // 背景不显示时：点网格色 + doc 细框色（CSS --void-dot，微不可见的低对比；框点同色同软度，user 2026-08-20）
+  _bgPreview: string | null;  // 取色面板正在改背景色时的预览色（"#rrggbb"；没在改 = null）。只给画面用，不进画（ORA 4 工单第 6 刀）
   _pixelGridEnabled: boolean;
   _docGridOn: boolean;      // #10 主栅格（per-doc，desk.grid）
   _docGridCell: number;
@@ -183,9 +183,7 @@ export class Board {
     // 主题色：从 CSS 变量取
     this._voidColor = "#e6e2d6";
     this._voidDotColor = "#cec8b8";
-    // 棋盘背景：开后底层用半透明灰白格替代白纸显示常量。
-    // 适合做透明素材 / 看图层 alpha 通道。
-    this._showCheckerboard = false;
+    this._bgPreview = null;
     // v163 像素栅格：放大到 PIXEL_GRID_FADE_LO 以上渐显 1 doc-px 网格（像素画对齐）。
     //   只画可见区域格线（性能）；很细很淡；全局开关可关。
     //   P5 Slice C：per-doc（SSoT = desk.pixelGrid，随 .ora 走），载入经 wp:applyEditorState 由
@@ -283,8 +281,20 @@ export class Board {
     this._glBoard.warmUp(docW, docH, schedule);
   }
 
-  setShowCheckerboard(on: boolean) {
-    this._showCheckerboard = !!on;
+  // 画的背景（ORA 4 工单第 6 刀，2026-12-15 Claude Opus 5.5）：画布上垫什么只看这幅画自己的背景——显示着 = 垫背景色；不显示 = 透明，底下是主题底色和点网格。
+  //   「白纸 = 显示常量」和「透明显示」开关退役（user 12-14：「透明显示」开关退役，背景的眼睛取代）。
+  //   预览色：取色面板拖动时只改画面，停手才记一步撤销（background-edit.ts）；设了预览 = 当作背景显示着、颜色是预览色。
+  setBackgroundPreview(hex: string | null) {
+    if (hex === this._bgPreview) return;
+    this._bgPreview = hex;
+    this.requestRender();
+  }
+  /** 画面上这幅画的背景色："#rrggbb"；背景不显示 = null。 */
+  _shownBackground(): string | null { return this._bgPreview ?? shownBackgroundColor(this.doc.background); }
+  /** 交给 GLBoard 的那一份 doc：有预览色时背景换成预览色。 */
+  _glDoc(): GLDoc {
+    const d = this.doc as unknown as GLDoc;
+    return this._bgPreview ? { layers: d.layers, width: d.width, height: d.height, background: { color: this._bgPreview, visible: true } } : d;
   }
   setPixelGridEnabled(on: boolean) {
     this._pixelGridEnabled = !!on;
@@ -664,10 +674,10 @@ export class Board {
   }
 
   _renderFullGL(ctx: Ctx2D, W: number, H: number) {
-    // 白纸=显示常量（doc 无纸色）。透明显示（v0.10.5，Procreate 式）：不再画棋盘——doc 真透明
-    //   （bg=null），present 叠在「主题底(void)+屏幕空间点网格」上，拖动时内容滑过静止的点。
-    const transparentBg = this._showCheckerboard;
-    const docBg = transparentBg ? null : "#ffffff";
+    // 背景显示着 = GLBoard 垫画自己的背景色（doc.background）；不显示 = doc 真透明（docBg=null），
+    //   present 叠在「主题底(void)+屏幕空间点网格」上，拖动时内容滑过静止的点（v0.10.5 起的透明显示，现在由背景的眼睛决定）。
+    const transparentBg = this._shownBackground() === null;
+    const docBg = null;
     // live-sync：原地改真层的笔（draw/erase pixelMode）描边中把活动叶标 updated
     //   （执行器 contentVersion 快路径每帧只重传变更 tile）。液化/filterBrush/形状笔 pixelMode
     //   改走 _glSurrogates 的影子变体（C6 stroke 替身叶，同一条增量 sync 路）。
@@ -676,17 +686,17 @@ export class Board {
     const brushOv = overlays.find((o) => !("kind" in o)) as StampOverlayInput | undefined;
     this._lastStampCount = this._showFps ? (brushOv ? brushOv.stamps.length : 0) : 0;   // HUD only（fill/region overlay 无 stamps）
     this._glBoard!.render(
-      this.doc as unknown as GLDoc,
+      this._glDoc(),
       this._docTransformParams(),
       W, H, this.viewport.scale, this._voidColor, docBg,
       this._glFloatInputs(), overlays,
       liveSync as unknown as GLLeaf | null, this._glSurrogates(),
-      // 点网格恒开（user 2026-08-30「没有transparency也应该有小点」）：白纸模式 doc 自身不透明，
-      //   点只露在画布外的 void 区；透明显示时照旧透进 doc 内。
+      // 点网格恒开（user 2026-08-30「没有transparency也应该有小点」）：背景显示时 doc 自身不透明，
+      //   点只露在画布外的 void 区；背景不显示时透进 doc 内。
       { dotColor: this._voidDotColor, stepPx: 24 * this.dpr, radiusPx: 1.25 * this.dpr },
     );
     this._reportGlResidencyDrops();
-    // 2D 叠层（透明底）：lasso 蚂蚁线/handles + doc 边框（透明显示=与点网格同色同软度；白纸=淡黑）
+    // 2D 叠层（透明底）：lasso 蚂蚁线/handles + doc 边框（背景不显示=与点网格同色同软度；显示=淡黑）
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, W, H);
     this._applyDocTransform(ctx);
@@ -968,18 +978,18 @@ export class Board {
   compositeDisplayBytes(nodes: readonly unknown[], docW: number, docH: number): { data: Uint8ClampedArray; w: number; h: number } | null {
     if (!this._glBoard) return null;
     return this._glBoard.compositeToBytes(nodes as unknown as Parameters<GLBoard["compositeToBytes"]>[0], docW, docH,
-      this._glSurrogates(), this._glFillOverlays(), shownBackgroundColor(this.doc.background));   // 录的 = 看到的：背景显示着就垫背景色
+      this._glSurrogates(), this._glFillOverlays(), this._shownBackground());   // 录的 = 看到的：背景显示着就垫背景色
   }
 
   // 吸管 composite 取色（S8c，spec:243-244）：GL 一次性合成（compositeOnce，不建缓存）+ 1px readback。
   //   走 GPU 的动机：合成组是没有 CPU tile 的（spec:244），CPU 全量 compositeLayers 缓存随之退役。
-  //   GL 失败态返 null（v351 起无 WebGL2 = 无画布）。底与显示同源（棋盘/背景色）。
+  //   GL 失败态返 null（v351 起无 WebGL2 = 无画布）。底与显示同源（画的背景 / 主题底色）。
   pickCompositeColor(ix: number, iy: number): [number, number, number, number] | null {
     if (!this._glBoard) return null;
-    const docBg = this._showCheckerboard ? this._voidColor : "#ffffff";   // 白纸=显示常量；透明显示=主题底色（吸到的≈眼睛看到的，点网格忽略）
+    const docBg = this._voidColor;   // 背景显示着 = GLBoard 垫画自己的背景色、这个不起作用；不显示 = 主题底色（吸到的≈眼睛看到的，点网格忽略）
     // v0.4.11（拍板#8）：调整预览开着时取替身（WYSIWYG——吸到的=眼睛看到的）。
     // v0.5.11（user 拍板）：fill 预览挂着时同款待遇——吸到的=预览色，不是底下真实像素。
-    return this._glBoard.pickColor(this.doc as unknown as GLDoc, docBg, ix, iy, this._glSurrogates(), this._glFillOverlays());
+    return this._glBoard.pickColor(this._glDoc(), docBg, ix, iy, this._glSurrogates(), this._glFillOverlays());
   }
   // 套索 overlay：
   //   drawing 期间：画 polyline overlay

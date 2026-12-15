@@ -53,6 +53,9 @@ export function setBrushColor(hex: string): void {
 }
 
 let _win: FloatingWindowHandle | null = null;   // 浮窗句柄（initColorPanel 注册）
+// 取色面板开 / 关的监听（2026-12-15：图层面板的背景色块借这个面板改背景色，面板一关就不改了——background-edit.ts）
+const _openListeners = new Set<(open: boolean) => void>();
+export function onColorPanelOpenChange(fn: (open: boolean) => void): () => void { _openListeners.add(fn); return () => _openListeners.delete(fn); }
 // 默认摆位（无持久化坐标）：右上角、顶栏之下（地板由 floating-window 运行时量，不再手填 60）
 function _defaultPos() { return { left: window.innerWidth - (els.colorPanel.offsetWidth || 264) - 16, top: floatingTopFloor() }; }
 export function toggleColorPanel(force?: boolean) {
@@ -115,6 +118,7 @@ export function initColorPanel(ctx: AppContext) {
     },
     transient: { keepDuring: [] },   // transform/crop/adjust 期间一律藏（v116 白名单同款）
     fallbackSize: { w: 264, h: 320 },
+    onOpenChange: (open) => { for (const f of _openListeners) { try { f(open); } catch (e) { queueMicrotask(() => { throw e; }); } } },
   });
   window.addEventListener("wp:toggleColor", () => toggleColorPanel());
   window.addEventListener("wp:applyEditorState", () => applyColorPanelFromEditorState());

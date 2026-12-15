@@ -10,7 +10,7 @@ import { updateCloudAuthUI } from "./gallery/cloud-auth-ui.ts";
 import { els } from "./els.ts";
 import { preferences } from "./app-prefs.ts";   // P5 唯一门面：scope 由 registry 定（手势/视图/开关各归其层）
 import { setPressureLevel, PRESSURE_LEVELS, isPressureLevel, type PressureLevel } from "./common/pressure-level.ts";   // 2026-09-05 压感四档
-import { desk } from "./workbench-state.ts";   // checkboard = per-doc desk（载入时经 wp:applyEditorState 应用到 board）
+import { desk } from "./workbench-state.ts";   // per-doc 开关（像素栅格 / 长按吸色 / ☰ 停留页）在 desk，载入时经 wp:applyEditorState 回灌
 import { applyTheme, themeLabel, THEMES, currentTheme } from "./theme.ts";
 import { t, lang, setLang, LANGS, langDisplayName, type Key } from "./i18n/index.ts";
 import { KEYBOARD_SHORTCUTS } from "./input.ts";
@@ -72,14 +72,6 @@ export function autoOffSingleFingerDrawOnPen(): void {
   if (!penAutoOffSingleFingerDraw(preferences.get("single-finger-draw-user-set"), state.singleFingerDraw)) return;
   applySingleFingerDraw(false, "pen");
   setStatus(t("status.singleFingerDrawPenOff"));
-}
-export function applyCheckerboard(on: boolean) {
-  // v125: checkerboard per-doc，不再写 localStorage
-  state.checkerboard = !!on;
-  setMenuItem(els.menuCheckerboard, on);
-  board.setShowCheckerboard?.(!!on);
-  board.invalidateAll();
-  board.requestRender();
 }
 
 // v163 像素栅格 → P5 per-doc（desk.pixelGrid，跟 ora 走；user 拍板）
@@ -260,14 +252,8 @@ export function initSettingsMenu(ctx: AppContext) {
     applySingleFingerDraw(!state.singleFingerDraw, "user");
     setStatus(t("status.singleFingerDraw", { s: state.singleFingerDraw ? t("common.on") : t("common.off") }));
   });
-  // desk 载入：文档的 checkboard 回灌到 board（applyCheckerboard 只写 board+mirror，不写 desk→不标脏；守人类 2026-06-10 决定）。
-  window.addEventListener("wp:applyEditorState", () => { applyCheckerboard(desk.checkboard); _renderPerDocFromDesk(); });
-  els.menuCheckerboard.addEventListener("click", () => {
-    applyCheckerboard(!state.checkerboard);
-    // UI 态不 mark dirty（user 2026-06-10）：棋盘是观感开关，下次真编辑保存时顺手捞进 state.json。
-    //   不再 edits.mark()——否则切个棋盘就让已同步的画变「未保存」。
-    setStatus(t("status.checkerboard", { s: state.checkerboard ? t("common.on") : t("common.off") }));
-  });
+  // desk 载入：per-doc 的几个开关回灌 UI。（「透明显示」开关 2026-12-15 退役：画布垫什么看画自己的背景，图层面板最下面那一行的眼睛——ORA 4 工单第 6 刀。）
+  window.addEventListener("wp:applyEditorState", () => { _renderPerDocFromDesk(); });
 
   if (els.menuPixelGrid) els.menuPixelGrid.addEventListener("click", () => {
     const next = !board.getPixelGridEnabled();
@@ -276,7 +262,7 @@ export function initSettingsMenu(ctx: AppContext) {
   });
 
   // #10 主栅格（tilemap 对齐）：per-doc（desk.grid），一直显示不渐隐（对照像素栅格的放大渐显）。
-  //   同 checkerboard 纪律：观感开关不 mark dirty（desk setter 本就不标脏）。
+  //   观感开关不 mark dirty（desk setter 本就不标脏；user 2026-06-10）。
   const applyDocGrid = () => {
     board.setDocGrid?.(desk.grid.on, desk.grid.cell);
     setMenuItem(els.menuDocGrid, desk.grid.on);
@@ -356,7 +342,6 @@ export function initSettingsMenu(ctx: AppContext) {
 
   // ⚠ boot 期**不**在这读 pref —— collection 还没 hydrate（v409 拆了 TLA 门），读到的是 DEFAULTS。
   //   真值由 app.ts 的 fixup 相（await prefsReady 后）调 renderSettingsFromPrefs() 灌入。
-  applyCheckerboard(state.checkerboard);   // checkboard 是 per-doc desk（非 pref），不等 collection
 
   els.menuBtn.addEventListener("click", (e: Event) => {
     e.stopPropagation();

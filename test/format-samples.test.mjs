@@ -121,7 +121,8 @@ describe("冻结样本 · real/v3（v0.14.44 写入器真写的 format 3；tools
     const deck = await readDeck(dec);
     const dec2 = await decodeOraToPainting(await rewrite(dec, deck));
     eq(await semantics(dec2, await readDeck(dec2)), await semantics(dec, deck));
-    eq(dec2._editorState.export.format, "jpg"); eq(dec2._editorState.export.bg, "#ffffff");
+    eq(dec2._editorState.export.format, "jpg");
+    eq(dec2._editorState.export.bg, undefined, "导出底色 2026-12-15 退役（ORA 4 工单第 6 刀）：读的时候不认、写的时候不写");
   });
 });
 
@@ -252,7 +253,7 @@ describe("冻结样本 · real/v3.0.0-desk1.1.0（v0.14.67 写入器：desk 1.1.
     const dec = await decodeOraToPainting(load("real/v3.0.0-desk1.1.0/plain.ora"));
     eq(dec._editorState.version, 1); eq(dec._editorState.minor, 1); eq(dec._editorState.patch, 0);
     eq(dec._editorState.exportUpscale, 4);
-    desk.reset(); eq(desk.Unserialize(dec._editorState).verdict, "same"); eq(desk.export.upscale, 4);
+    desk.reset(); eq(desk.Unserialize(dec._editorState).verdict, "older"); eq(desk.export.upscale, 4);   // desk 2026-12-15 到 1.2.0（ORA 4 工单第 6 刀）
     const deck = await readDeck(dec);
     const dec2 = await decodeOraToPainting(await rewrite(dec, deck));
     eq(dec2._editorState.exportUpscale, 4);
@@ -263,6 +264,20 @@ describe("冻结样本 · real/v3.0.0-desk1.1.0（v0.14.67 写入器：desk 1.1.
     const dec = await decodeOraToPainting(load("real/v3.0.0/plain.ora"));
     desk.reset(); eq(desk.Unserialize(dec._editorState).verdict, "older"); eq(desk.export.upscale, 1);
     desk.reset();
+  });
+});
+
+describe("冻结样本 · real/v4.0.0-desk1.2.0（ORA 4 工单第 6 刀之后的写入器：desk 1.2.0 = checkboard / export.bg 停写；2026-12-15 Opus 5.5 冻）", () => {
+  it("plain：desk 拍子 1.2.0、没有 checkboard 和 export.bg；背景白色显示；读 → 写 → 再读语义一致", async () => {
+    const dec = await decodeOraToPainting(load("real/v4.0.0-desk1.2.0/plain.ora"));
+    eq(dec._editorState.version, 1); eq(dec._editorState.minor, 2); eq(dec._editorState.patch, 0);
+    eq("checkboard" in dec._editorState, false); eq("bg" in dec._editorState.export, false);
+    eq(dec._editorState.export.format, "jpg"); eq(dec._editorState.exportUpscale, 4);
+    eq(JSON.stringify(dec.data.background), JSON.stringify({ color: "#ffffff", visible: true }));
+    desk.reset(); eq(desk.Unserialize(dec._editorState).verdict, "same"); desk.reset();
+    const deck = await readDeck(dec);
+    const dec2 = await decodeOraToPainting(await rewrite(dec, deck));
+    eq(await semantics(dec2, await readDeck(dec2)), await semantics(dec, deck));
   });
 });
 
@@ -277,8 +292,12 @@ describe("冻结样本 · desk 结构等价（每份样本：文件里 desk 的�
       if (dec._editorState == null || typeof dec._editorState !== "object") continue;
       try { desk.reset(); desk.Unserialize(dec._editorState); } catch (e) { if (e?.name === "FormatTooNewError") continue; throw e; }   // 比本版新的样本另测
       const out = JSON.parse(JSON.stringify(desk.Serialize()));
-      for (const [k, v] of Object.entries(dec._editorState)) {
+      for (const [k, v0] of Object.entries(dec._editorState)) {
         if (["version", "minor", "patch"].includes(k)) continue;
+        // 退役的键（认识、停写）不往返：checkboard（「透明显示」）和 export.bg（导出底色）2026-12-15 退役（ORA 4 工单第 6 刀）
+        if (k === "checkboard") { eq(out[k], undefined, `${rel}: desk.checkboard 停写`); continue; }
+        let v = v0;
+        if (k === "export" && v0 && typeof v0 === "object") { const { bg: _bg, ...rest } = v0; v = rest; eq(out.export.bg, undefined, `${rel}: desk.export.bg 停写`); }
         eq(JSON.stringify(out[k]), JSON.stringify(v), `${rel}: desk.${k}`);
       }
       checked++;
@@ -372,7 +391,7 @@ describe("冻结样本 · 未来版本写的（家族格式版本纪律 F-69 护
     const dec = await decodeOraToPainting(new Blob([bytes]));
     eq(judge("ora", dec._formatStamp), "older"); eq(dec._formatStamp.major, 3);
     eq(dec._layoutMigrated.join("; "), [MOVES_3_TO_4.desk, MOVES_3_TO_4.json].join("; "));
-    desk.reset(); eq(desk.Unserialize(dec._editorState).verdict, "newer-minor"); desk.reset();
+    desk.reset(); eq(desk.Unserialize(dec._editorState).verdict, "same"); desk.reset();   // 这份的 desk 是 1.2.0：拼它的时候是「比本版新」，2026-12-15 本版到了 1.2.0（ORA 4 工单第 6 刀）；顶层的 futureDesk 照旧进直通袋
     const { backend, sidecar } = await WeebPaintBackend.open(bytes, { appVersion: "v-test" });
     const out = await backend.encodeOra({ whenNoMergedImage: "write-transparent-placeholder", editorSidecar: sidecar.editorStateBytes, referenceFiles: sidecar.referenceFiles, timelapse: sidecar.timelapse, extraEntries: sidecar.extraEntries });
     const a = await zipUnpack(new Blob([bytes])), b = await zipUnpack(new Blob([out]));

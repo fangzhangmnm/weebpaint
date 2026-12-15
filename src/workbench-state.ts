@@ -5,7 +5,7 @@
 //
 // ① 的单一职责：构造编辑器当前设置的单一真源——主色、每工具 dial（size/opacity/activeBrushId）、
 //   棋盘/长按吸色等开关、filterBrush 瞬态。**不**负责落盘：ORA 存档由 session-state 的 _buildOraMeta
-//   读 state.color/toolStates/checkerboard（per-doc 跟文件走）。
+//   读 state.color/toolStates（per-doc 跟文件走）。
 //   （v406 起**无 localStorage 种子**——desk per-doc，size/opacity/color 归 ② 的 brushTool SSoT，boot 后
 //    bindEditorReactive 灌入、doc 载入覆盖。别再写"从 LS 种子"，那是 v405 之前的事。）
 //
@@ -57,8 +57,6 @@ export function useDials(): { state: EditorRuntimeState; dialReactive: DialReact
     longPressPick: true,
     singleFingerDraw: false,
     pickMode: "composite",  // 吸色取样 composite|layer；归 desk.colorPicker.layerMode SSoT（bind 灌入/载入覆盖）；删 webpaint.pickMode LS
-    // v125 checkerboard 从全局 LS 改 per-doc（跟文件走）。初始 false；adopt 时按文件值覆盖；新建默认 false。
-    checkerboard: false,
     toolStates,
   };
 
@@ -143,7 +141,8 @@ function freshGroups() {
     //   键改名 = 存量 doc 里的旧 defringe（几乎全是老默认 false，正是这条要求要消灭的状态）被
     //   mergeInto 静默忽略、统一升级到默认开——precedent 同 v0.10.11 lineartInk→lineartInkTh。
     //   （不改名的话 user 自己已有的画导出仍不 defringe，等于没做。）
-    export:        { format: "png" as string, target: "file" as string, layerMode: "merged" as string, clipSelection: false, defringePng: true, bg: "transparent" as string },   // layerMode=scope "merged"|"active"；clipSelection=#16 仅导出选区范围；defringePng=v0.9.13 贴图防黑边（PNG，#8 起默认开）；bg=v0.9.14 导出底色（"transparent"|"#rrggbb"，PNG 透明/JPG 白）
+    export:        { format: "png" as string, target: "file" as string, layerMode: "merged" as string, clipSelection: false, defringePng: true },   // layerMode=scope "merged"|"active"；clipSelection=#16 仅导出选区范围；defringePng=v0.9.13 贴图防黑边（PNG，#8 起默认开）。
+    //   bg（v0.9.14 导出底色）2026-12-15 退役：导出跟着眼前的画，底色 = 画自己的背景（ORA 4 工单第 6 刀）；嵌在 export 里的旧键读的时候 mergeInto 不认、写的时候不写。
     // 图片导出的整数倍放大倍数（家族周账 F-230；user 2026-11-09「记住」「我同意，然后让fable做文件格式」= 跟着每幅画存）。added by Claude Fable 5.2 2026-11-09
     //   **顶层键、一个数，不放进 export 里**：嵌在已知对象里的未知子键旧版本不直通（format/migrate.ts 头），放进 export = 旧版本（含正式版）存一次就丢；
     //   顶层键旧版本进直通袋原样带回（拿 v0.14.54 的真代码验过）。加可选字段 = desk 拍子 minor +1（1.0.0 → 1.1.0，家族格式规矩）。
@@ -224,10 +223,10 @@ function freshGroups() {
     liquify:       { bleed: "edge" as string, sample: "bicubic" as string },   // v0.6.61 默认双三次（user）
     colorPicker:   { layerMode: "composite" as string },                           // pick-mode: "composite" | "layer"
     viewport:      null as EditorViewport | null,
-    checkboard:    false,
+    // checkboard（「透明显示」开关）2026-12-15 退役：背景的眼睛取代（ORA 4 工单第 6 刀），见 RETIRED_DESK_KEYS。
     // P5 Slice C（user 2026-08-27 拍板 per-doc）：像素栅格「必跟 ora」/ 长按吸色「跟文件」/ ☰停留页
     //   「editor 里的=per doc」。新画/老画（缺字段）一律工厂默认起——**不做**「设为新画默认」种子
-    //   机制 v1（user：「非常赞」）。切换不标脏（同 checkboard，人类 2026-06-10 钉）。
+    //   机制 v1（user：「非常赞」）。切换不标脏（观感开关，人类 2026-06-10 钉）。
     pixelGrid:     true,
     longPressPick: true,
     menuTab:       "file" as string,
@@ -240,8 +239,8 @@ export type EditorGroups = ReturnType<typeof freshGroups>;
 
 // 退役键（认识、已停写——家族格式规矩「删字段 = 保留读、停止写」）：不进直通袋，否则会被永远带着走。
 //   出处见 freshGroups 里各条注释：refPanels（format 3 搬去 references/manifest.json）/ bucket（v0.5.11）/ selPen（v0.7.26）/
-//   fill（v0.7.40 蚂蚁线组）/ pressureDisabled（2026-08-28 sunset）/ ruler（2026-09-18 回滚）。
-const RETIRED_DESK_KEYS = ["refPanels", "bucket", "selPen", "fill", "pressureDisabled", "ruler"] as const;
+//   fill（v0.7.40 蚂蚁线组）/ pressureDisabled（2026-08-28 sunset）/ ruler（2026-09-18 回滚）/ checkboard（2026-12-15「透明显示」退役，ORA 4 工单第 6 刀）。
+const RETIRED_DESK_KEYS = ["refPanels", "bucket", "selPen", "fill", "pressureDisabled", "ruler", "checkboard"] as const;
 /** 本版认识的 desk 顶层键（已知 + 退役；拍子三键 migrate.ts 另排除）。不在里面的 = 更新版本写的 → 直通袋。 */
 export function deskKnownKeys(): string[] { return [...Object.keys(freshGroups()), ...RETIRED_DESK_KEYS]; }
 
@@ -295,7 +294,6 @@ export const desk = {
     get layerMode(): string { return S.g.export.layerMode; }, set layerMode(v: string) { S.g.export.layerMode = v; },
     get clipSelection(): boolean { return S.g.export.clipSelection; }, set clipSelection(v: boolean) { S.g.export.clipSelection = v; },
     get defringePng(): boolean { return S.g.export.defringePng; }, set defringePng(v: boolean) { S.g.export.defringePng = v; },
-    get bg(): string { return S.g.export.bg; }, set bg(v: string) { S.g.export.bg = v; },
     // 放大倍数（存在顶层 exportUpscale，见 freshGroups）：读出来一定是倍数表里的值（文件里的怪值 = 1、表外值往下靠；不改就把文件里的原值存回）。
     get upscale(): number { return snapUpscale(S.g.exportUpscale); }, set upscale(v: number) { S.g.exportUpscale = snapUpscale(v); },
   },
@@ -395,12 +393,11 @@ export const desk = {
     get layerMode(): string { return _bind ? _bind.getPickMode() : S.g.colorPicker.layerMode; },
     set layerMode(v: string) { if (_bind) _bind.setPickMode(v); else S.g.colorPicker.layerMode = v; },
   },
-  // viewport / checkboard —— 真 SSoT 在 board.viewport / state.checkerboard，这两个字段是**存盘时的单向镜像**
+  // viewport —— 真 SSoT 在 board.viewport，这个字段是**存盘时的单向镜像**
   //   （由 syncRuntimeForSave 灌入）+ 载入时的回灌源（session-state 读 desk.viewport → board）。
   //   故 setter 生产代码不调；留着是为了 Unserialize/测试能构造完整 desk。
   get viewport(): EditorViewport | null { return S.g.viewport; }, set viewport(v: EditorViewport | null) { S.g.viewport = v; },
-  get checkboard(): boolean { return S.g.checkboard; }, set checkboard(v: boolean) { S.g.checkboard = v; },
-  // P5 per-doc 三项：desk **即**运行时 SSoT（区别于上面 viewport/checkboard 的存时镜像形）；
+  // P5 per-doc 三项：desk **即**运行时 SSoT（区别于上面 viewport 的存时镜像形）；
   //   apply* 直写这里，载入经 wp:applyEditorState 回灌 UI，Serialize 顺手带走。
   get pixelGrid(): boolean { return S.g.pixelGrid; }, set pixelGrid(v: boolean) { S.g.pixelGrid = v; },
   get longPressPick(): boolean { return S.g.longPressPick; }, set longPressPick(v: boolean) { S.g.longPressPick = v; },
@@ -434,11 +431,11 @@ export const desk = {
   get palette(): unknown { return S.g.palette; },
   get blender(): unknown { return S.g.blender; },
 
-  // 存前把运行时 SSoT（board 视口 / checkboard 观感开关）镜像进 S.g —— 存时才捞进（顺手），
+  // 存前把运行时 SSoT（board 视口）镜像进 S.g —— 存时才捞进（顺手），
   //   改动时什么都不做（desk 无 dirty 标记；且人类 2026-06-10 钉死「切棋盘不让画变未保存」）。
   //   extra（T5）：旧轨停写后随存快照的三样（toolDials/palette/blender）——同为存时捞进不标脏。
-  syncRuntimeForSave(vp: EditorViewport, checkboard: boolean, extra?: { toolDials?: unknown; palette?: unknown; blender?: unknown }): void {
-    S.g.viewport = vp; S.g.checkboard = checkboard;
+  syncRuntimeForSave(vp: EditorViewport, extra?: { toolDials?: unknown; palette?: unknown; blender?: unknown }): void {
+    S.g.viewport = vp;
     if (extra) {
       if (extra.toolDials !== undefined) S.g.toolDials = extra.toolDials;
       if (extra.palette !== undefined) S.g.palette = extra.palette;

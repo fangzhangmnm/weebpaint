@@ -16,7 +16,8 @@ test("[editor-state] 默认值 = freshGroups SSoT", () => {
   eq(desk.brushTool.color, "#1b1b1b", "brushTool.color 默认");
   eq(desk.colorPicker.layerMode, "composite", "colorPicker.layerMode 默认 composite");
   eq(desk.viewport, null, "viewport 默认 null");
-  eq(desk.checkboard, false, "checkboard 默认 false");
+  eq("checkboard" in desk, false, "checkboard（「透明显示」）2026-12-15 退役：没有访问器");
+  eq("bg" in desk.export, false, "export.bg（导出底色）2026-12-15 退役：没有访问器");
 });
 
 // v409 回归锁：desk **没有** dirty 标记（撤销 v407 的 workspaceDirty 设计）。
@@ -33,18 +34,18 @@ test("[editor-state] 门面只有四方法：无 dirty 机制（v409 撤销 work
   // setter 仍正常写值（只是不标脏）
   desk.colorPanel.position = { left: 10, top: 20 };
   eq(J(desk.colorPanel.position), J({ left: 10, top: 20 }), "position 往返");
-  desk.checkboard = true;
-  eq(desk.checkboard, true, "顶层 leaf checkboard 往返");
+  desk.pixelGrid = false;
+  eq(desk.pixelGrid, false, "顶层 leaf pixelGrid 往返");
   desk.reset();
-  eq(desk.checkboard, false, "reset 回默认");
+  eq(desk.pixelGrid, true, "reset 回默认");
 });
 
-// syncRuntimeForSave：存盘时把运行时 SSoT（board 视口 / checkboard）单向镜像进 desk。
+// syncRuntimeForSave：存盘时把运行时 SSoT（board 视口）单向镜像进 desk。
 test("[editor-state] syncRuntimeForSave 存时捞运行时 SSoT", () => {
   desk.reset();
-  desk.syncRuntimeForSave({ tx: 9, ty: 8, scale: 1.5, rot: 45 }, true);
+  desk.syncRuntimeForSave({ tx: 9, ty: 8, scale: 1.5, rot: 45 });
   eq(J(desk.viewport), J({ tx: 9, ty: 8, scale: 1.5, rot: 45 }), "viewport 被捞进");
-  eq(desk.checkboard, true, "checkboard 被捞进");
+  eq("checkboard" in desk.Serialize(), false, "checkboard 停写");
   eq(J(desk.Serialize().viewport), J({ tx: 9, ty: 8, scale: 1.5, rot: 45 }), "捞进的值进 Serialize 输出");
 });
 
@@ -55,7 +56,7 @@ test("[editor-state] Serialize 往返 + 深拷贝解耦", () => {
   desk.export.format = "jpg";
   desk.refPanel.viewport = { tx: 5, ty: 6, scale: 2, rot: 90 };
   desk.viewport = { tx: 1, ty: 2, scale: 3, rot: 0 };
-  desk.checkboard = true;
+  desk.pixelGrid = false;
   const snap = desk.Serialize();
   // 深拷贝解耦：改 snap 不影响 live
   const decoupleProbe = desk.Serialize();
@@ -70,7 +71,7 @@ test("[editor-state] Serialize 往返 + 深拷贝解耦", () => {
   eq(desk.export.format, "jpg", "复原 export.format");
   eq(J(desk.refPanel.viewport), J({ tx: 5, ty: 6, scale: 2, rot: 90 }), "复原 refPanel.viewport");
   eq(J(desk.viewport), J({ tx: 1, ty: 2, scale: 3, rot: 0 }), "复原 viewport");
-  eq(desk.checkboard, true, "复原 checkboard");
+  eq(desk.pixelGrid, false, "复原 pixelGrid");
 });
 
 // 【sunset 2026-08-28】「禁用笔压」per-doc 开关随 toggle 一起撤（总账 §3 #12【分两支笔，笔压toggle sunset】）。
@@ -221,3 +222,16 @@ test("desk.subTool（2026-09-06 ADR-0012，user 批准 per-doc）：工厂默认
   desk.reset();
 });
 
+
+// 2026-12-15（ORA 4 工单第 6 刀）：「透明显示」和导出底色退役——背景的眼睛取代前者，导出跟着画的背景。
+//   退役键 = 认识、停写：老文件里的读进来不报错、不进直通袋（不被永远带着走），写出去没有。
+test("[editor-state] checkboard / export.bg 退役：老文件里的读进来被忽略，不进直通袋、不写", () => {
+  desk.reset();
+  const old = { ...desk.Serialize(), version: 1, minor: 1, patch: 0, checkboard: true, export: { ...desk.Serialize().export, bg: "#000000" } };
+  desk.Unserialize(old);
+  const out = desk.Serialize();
+  eq("checkboard" in out, false, "checkboard 不写");
+  eq("bg" in out.export, false, "export.bg 不写");
+  eq(out.minor, 2, "desk 1.2.0");
+  desk.reset();
+});

@@ -2521,11 +2521,18 @@ body[data-mode="gallery"] [data-notice-id="edit-lock"] { display: none !importan
 .edit-lock-flash { animation: edit-lock-flash 420ms ease-out; }
 body[data-edit-locked]:not([data-mode="gallery"]) .left-sidebar { opacity: .5; }
 /* 会改画的控件锁着时淡一档、点不动（src/edit-lock-door.ts 在捕获阶段拦）。2026-11-09：不再在这里写面板名单——
-   控件自己标 data-op；view（不碰画）和「看法」（src/edit-lock-table.ts 的 LOOK_OPS：layerVisible / selection）不淡，其余都淡。
+   控件自己标 data-op；view（不碰画）和「看法」（src/edit-lock-table.ts 的 LOOK_OPS：layerVisible / backgroundVisible / selection）不淡，其余都淡。
    :not() 里的这几个词要和那张表对齐（test/edit-lock-guard.test.mjs 钉）。当前图层的名字（点它 = 改名）拦但不淡——名字是给人看的。 */
-body[data-edit-locked]:not([data-mode="gallery"]) [data-op]:not([data-op="view"], [data-op="layerVisible"], [data-op="selection"], .layer-name) { opacity: .5; }
+body[data-edit-locked]:not([data-mode="gallery"]) [data-op]:not([data-op="view"], [data-op="layerVisible"], [data-op="backgroundVisible"], [data-op="selection"], .layer-name) { opacity: .5; }
 
 /* 读不了的节点那一行（ORA 4 工单第 2 刀）：占着图层栈里的一个位置；不能选，所以没有手型、没有悬停底色。 */
 .layer-unreadable-row { cursor: default; border-style: dashed; border-color: color-mix(in srgb, var(--ink) 22%, transparent); }
 .layer-unreadable-row:hover { background: transparent; }
+/* 背景那一行（ORA 4 工单第 6 刀）：最下面、和图层之间一条细线隔开；点行本身什么都不做。色块 = 背景色，没有颜色 = 对角一道斜线；正在借取色面板改色 = 色块外一圈强调色。 */
+.layer-background-row { cursor: default; margin-left: 6px; border-top: 1px solid color-mix(in srgb, var(--ink) 14%, transparent); }
+.layer-background-row:hover { background: transparent; }
+.layer-bg-swatch { flex: 0 0 auto; width: 26px; height: 20px; margin-left: auto; margin-right: 4px; padding: 0; border-radius: 4px; cursor: pointer;
+  border: 1px solid color-mix(in srgb, var(--ink) 30%, transparent); }
+.layer-bg-swatch.no-color { background: linear-gradient(to top right, transparent calc(50% - 1px), color-mix(in srgb, var(--ink) 45%, transparent) 50%, transparent calc(50% + 1px)); }
+.layer-background-row.editing .layer-bg-swatch { outline: 2px solid var(--accent); outline-offset: 1px; }
 .layer-unreadable-name { flex: 1; min-width: 0; opacity: 0.6; font-style: italic; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

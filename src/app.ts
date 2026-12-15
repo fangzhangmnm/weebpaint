@@ -53,7 +53,7 @@ import { initLayersPanel, renderLayersPanel, LAYER_MODE_LABEL } from "./layers-p
 import { initDocOps } from "./doc-ops.ts";
 import { initCloudAuthUI, updateCloudAuthUI } from "./gallery/cloud-auth-ui.ts";
 import { initGalleryManageUI, resumePendingOneDriveConnect } from "./gallery/gallery-manage-ui.ts";
-import { initSettingsMenu, applyCheckerboard, renderSettingsFromPrefs, autoOffSingleFingerDrawOnPen } from "./settings-menu.ts";   // setMenuOpen→各菜单模块
+import { initSettingsMenu, renderSettingsFromPrefs, autoOffSingleFingerDrawOnPen } from "./settings-menu.ts";   // setMenuOpen→各菜单模块
 import { initReadmePanel } from "./readme-panel.ts";       // 2026-09-02 内置说明书（菜单「帮助」+ #help/<id> 深链）
 import { initPressureToast } from "./pressure-toast.ts";   // 2026-09-02 压感自诊 toast（input.ts 探针 → wp:pressure-doubt）
 import { initFiltersAdjust } from "./filters-adjust.ts";
@@ -62,6 +62,8 @@ import { closePopupMenu } from "@internal/workbench-elements";
 import { configureRackFormatNotice } from "./rack-format-guard.ts";   // 格式版本纪律：笔架条目拍子的用户提示
 import { showNotice, closeNotice } from "@internal/workbench-elements";   // 2026-09-02 C7 通知栈   // 2026-09-02 C1：下笔一把关所有 popup（组槽/变体/stepper/主菜单/⋯）
 import { setColor, initColorPanel } from "./color-panel.ts";
+import { getExporter } from "./exporters.ts";   // 只给 __wpProbe.exportImageBytes 用
+import { initBackgroundEdit } from "./background-edit.ts";   // ORA 4 工单第 6 刀：图层面板最下面「背景」那一行的眼睛和色块
 import { session, initSession, setSessionGallery } from "./session-state.ts";   // candidate 3 · 活动文档生命周期 SSoT
 import { setDocCompositor, setDocCompositorBytes } from "./backend/doc-render.ts";
 import { useDials, desk, snapshotShapePersp, restoreShapePersp, remapShapePersp } from "./workbench-state.ts";   // candidate 3 · 编辑器 RAM 反应式 SSoT（dial/color/压感）
@@ -387,7 +389,7 @@ const ctx: AppContext = freezeCtx({
   importImageAsLayer,   // selection-ops 的 Ctrl+V 粘贴 / drop 用（hoisted function）
   afterDocChange: _afterDocChange,
   referenceWindow, paletteWindow,   // side-windows.ts 的 import（module-eval 即构造，早可用）
-  setColor, applyCheckerboard, renderLayersPanel,
+  setColor, renderLayersPanel,
   setGalleryOpen, checkQuotaAndWarn, uniqueNameFor,
   showFullscreenBusy, hideFullscreenBusy,
   bgJobs: _tileJobs.jobs,
@@ -395,6 +397,7 @@ const ctx: AppContext = freezeCtx({
 });
 initColorPanel(ctx);
 initTheme(ctx);
+initBackgroundEdit(ctx);   // 借取色面板改背景色（要在 initColorPanel 之后：用它的 target 栈和开关监听）
 initLayersPanel(ctx);
 initDocOps(ctx);
 initSettingsMenu(ctx);
@@ -532,7 +535,7 @@ els.menuLockEdit?.addEventListener("click", async () => {
 // 晚 init 在此之后跑，故各模块 init 体里的 `x = ctx.gallery` 读到真值。
 setSessionGallery(gallery);   // session 的晚绑 gallery handle（getter 已使其 init 期即读到真值；此调用保持幂等冗余）
 initSession(ctx);
-initImportImage(ctx);      // 图片/.ora 导入（需 late ctx：applyCheckerboard/renderLayersPanel/setGalleryOpen/uniqueNameFor）
+initImportImage(ctx);      // 图片/.ora 导入（需 late ctx：renderLayersPanel/setGalleryOpen/uniqueNameFor）
 initGalleryShell(ctx);     // 图库外壳（需 ctx.gallery + late keys）
 initCloudPickerHost(ctx);  // <wp-cloud-picker> 宿主层（需 ctx.gallery.getFolder / withBusy；三入口共用，spec 20260820）
 initTopbarMenu(ctx);       // 顶栏/菜单/sheet/save 触发 事件接线（需 ctx.gallery）
@@ -865,4 +868,6 @@ setInterval(() => {
 
 // 无头探针钩子（test/probes/probe-cloud-gate.mjs；不是 API）。
 (globalThis as { __wpProbe?: unknown }).__wpProbe = { isEncryptedBlob: (b: Blob) => appEncryption.isEncryptedBlob(b), pwaReload: () => pwaShell._reload(), allows, gateTune: gateHost.tune, session, gate: gateHost.gate, isUserOffline, requireStore, galleryBackend, galleryAttachment, setGalleryOpen, setPassword, getPassword, lockPasswords: () => lockPasswords(), diag: () => diagText(), editLocked: () => isEditLocked(), wp2begin: (label: string) => { const tok = wp2.begin(label); tok.cancel(); },
-  hasSelection: () => !!doc.selection, floating: () => input.lasso.hasFloating(), canRedo: () => history.canRedo(), tool: () => editMode.current() };
+  hasSelection: () => !!doc.selection, floating: () => input.lasso.hasFloating(), canRedo: () => history.canRedo(), tool: () => editMode.current(),
+  // ORA 4 工单第 6 刀：画的背景（只读）+ 按导出菜单同一条管线出一张整幅图（探针看导出的底）
+  background: () => ({ ...doc.background }), exportImageBytes: async (fmt: "png" | "jpg") => new Uint8Array(await (await getExporter(fmt)!.encode(doc, { scope: "merged" })).arrayBuffer()) };

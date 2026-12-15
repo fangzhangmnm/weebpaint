@@ -169,7 +169,7 @@ export function initSelectionOps(ctx: AppContext) {
     const rect = sel ? { x: sel.bboxX, y: sel.bboxY, w: sel.bboxW, h: sel.bboxH } : null;
     const mask = sel ? sel.materializeMaskRegion(sel.bboxX, sel.bboxY, sel.bboxW, sel.bboxH) : null;
     try {
-      await copyImageToClipboard(doc as unknown as Parameters<typeof copyImageToClipboard>[0], "merged", rect, false, "transparent", mask);
+      await copyImageToClipboard(doc as unknown as Parameters<typeof copyImageToClipboard>[0], "merged", rect, false, mask);
       setStatus(sel ? t("se.copiedMergedSelectionToClipboard") : t("se.copiedMergedToClipboard"));
     } catch (e) {
       reportError(new Error(t("se.copyFailed", { error: errMsg(e) })), "warning");

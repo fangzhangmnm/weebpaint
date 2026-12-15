@@ -12,8 +12,7 @@
 // app 协作件经 ctx 绑入：doc / setStatus（核心单例）。
 
 import { getExporter, listExportersByKind } from "./exporters.ts";
-import { parseColorInput, colorNameOf } from "./color-name.ts";
-import { parseExportBg } from "./backend/algorithms/flatten-bg.ts";
+import { shownBackgroundColor } from "./common/painting-background.ts";
 import { els } from "./els.ts";
 import { mountSelectField, type SelectField } from "./ui/select-field.ts";   // 2026-09-02 C6 下拉标准件
 import { openAdoptedPopup, closePopupMenuOf } from "@internal/workbench-elements";   // 2026-09-02：扳手弹层收养（挂 body，不再困在菜单 overflow 里）
@@ -118,10 +117,7 @@ function _updateMenuSubLabels() {
     const tgtLabel = ei.format === "psd" && ei.target === "cloud" ? t("sub.cloud") : t("sub.file");
     eiEl.textContent = `.${(getExporter(ei.format) || getExporter("ora")).ext} · ${t("tm.scopeAllLayers")} · ${tgtLabel}`;
   } else {
-    // v0.9.14：底色非透明时 sub-label 带一眼（色名系统给人话：「白」「藏青」；词库未到 = hex 兜底）
-    const bgRgb = parseExportBg(desk.export.bg);
-    const bgTail = bgRgb ? ` · ${colorNameOf(bgRgb.r, bgRgb.g, bgRgb.b)}` : "";
-    eiEl.textContent = `${ei.format.toUpperCase()}${desk.export.upscale > 1 ? ` ×${desk.export.upscale}` : ""} · ${ei.scope === "active" ? t("sub.activeLayer") : t("sub.merged")} · ${ei.target === "clipboard" ? t("sub.clipboard") : ei.target === "print" ? t("sub.print") : ei.target === "cloud" ? t("sub.cloud") : t("sub.file")}${ei.clipSelection ? " · " + t("sub.selection") : ""}${bgTail}`;
+    eiEl.textContent = `${ei.format.toUpperCase()}${desk.export.upscale > 1 ? ` ×${desk.export.upscale}` : ""} · ${ei.scope === "active" ? t("sub.activeLayer") : t("sub.merged")} · ${ei.target === "clipboard" ? t("sub.clipboard") : ei.target === "print" ? t("sub.print") : ei.target === "cloud" ? t("sub.cloud") : t("sub.file")}${ei.clipSelection ? " · " + t("sub.selection") : ""}`;
   }
 }
 
@@ -211,8 +207,8 @@ export function initExportImportMenu(ctx: AppContext) {
     const upscale = largestFittingUpscale(sz.w, sz.h, wantUp);   // F-230：按真尺寸再核一次上限
     try {
       if (c.target === "clipboard") {
-        // 剪贴板恒为 PNG（ClipboardItem image/png）——格式选择只作用于文件/分享路径；底色/防黑边同享（v0.9.14）
-        await copyImageToClipboard(doc, c.scope, cropRect, desk.export.defringePng, desk.export.bg, null, _auditSink, upscale);
+        // 剪贴板恒为 PNG（ClipboardItem image/png）——格式选择只作用于文件/分享路径；防黑边同享
+        await copyImageToClipboard(doc, c.scope, cropRect, desk.export.defringePng, null, _auditSink, upscale);
         setStatus(t("tm.copiedPngToClipboard", { scope: c.scope === "active" ? t("tm.scopeActiveLayer") : t("tm.scopeMerged") }));
         _alphaGuardNotice();
       } else if (c.target === "print" && !prefersShare()) {
@@ -222,7 +218,7 @@ export function initExportImportMenu(ctx: AppContext) {
         //   window.open 必须在此**手势同步期**就开好，不能等 encode 的 await（iOS transient-activation 严）。
         const win = window.open("", "_blank");
         if (exp.busyHint) setStatus(exp.busyHint, true);
-        const blob = await exp.encode(doc, { scope: c.scope, cropRect, defringe: desk.export.defringePng, bg: desk.export.bg, onAudit: _auditSink, upscale });
+        const blob = await exp.encode(doc, { scope: c.scope, cropRect, defringe: desk.export.defringePng, onAudit: _auditSink, upscale });
         if (win) {
           await printImageInNewWindow(win, blob);
           setStatus(t("tm.printOpenedNewTab"));
@@ -233,12 +229,12 @@ export function initExportImportMenu(ctx: AppContext) {
         }
         _alphaGuardNotice();   // #7：纸面同理会印出更淡的一块，照样提示
       } else if (c.target === "cloud") {
-        // v0.9.30 导出到云盘（缺席/无地/加密 前置闸软拒 v0.9.31；导出配置 defringe/底色/选区裁剪全生效）
+        // v0.9.30 导出到云盘（缺席/无地/加密 前置闸软拒 v0.9.31；导出配置 defringe/选区裁剪全生效）
         const blocked = _cloudSinkBlocked();
         if (blocked) { setStatus(blocked, true); return; }
         const exp = getExporter(c.format) || getExporter("png");
         await withBusy(t("tm.exportingCloud"), async () => {
-          const blob = await exp.encode(doc, { scope: c.scope, cropRect, defringe: desk.export.defringePng, bg: desk.export.bg, onAudit: _auditSink, upscale });
+          const blob = await exp.encode(doc, { scope: c.scope, cropRect, defringe: desk.export.defringePng, onAudit: _auditSink, upscale });
           await _exportBlobToCloud(blob, exp.ext);
         });
         _alphaGuardNotice();
@@ -246,7 +242,7 @@ export function initExportImportMenu(ctx: AppContext) {
         // 文件/分享——以及 #23：iOS/iPad 上「打印」也走这里（分享面板自带打印；PWA 里 window.open 打印脆弱）
         const exp = getExporter(c.target === "print" ? (c.format === "jpg" ? "jpg" : "png") : c.format) || getExporter("png");
         if (exp.busyHint) setStatus(exp.busyHint, true);
-        const blob = await exp.encode(doc, { scope: c.scope, cropRect, defringe: desk.export.defringePng, bg: desk.export.bg, onAudit: _auditSink, upscale });
+        const blob = await exp.encode(doc, { scope: c.scope, cropRect, defringe: desk.export.defringePng, onAudit: _auditSink, upscale });
         const r = await shareOrDownloadBlob(blob, `${exportBaseName()}-${downloadStamp()}.${exp.ext}`, exp.mime);
         setStatus(r.method === "share" ? t("tm.sharePanelOpened") : r.method === "cancel" ? t("tm.shareCancelled") : t("tm.extDownloadedUpper", { ext: exp.ext.toUpperCase() }));
         if (r.method !== "cancel") _alphaGuardNotice();   // 用户取消分享 = 没导出，不啰嗦
@@ -333,8 +329,7 @@ export function initExportImportMenu(ctx: AppContext) {
     const proj0 = _isProjectFormat(c.format);
     const proj0Ora = proj0 && c.format !== "psd";   // v0.9.30：psd 去向可选 file/cloud；ora 锁 file
     const tgt0 = proj0Ora ? "file" : (proj0 && (c.target === "clipboard" || c.target === "print")) ? "file" : (c.target || "file");
-    const bg0 = desk.export.bg;
-    const bgCustom0 = bg0 !== "transparent" && bg0 !== "#ffffff" && bg0 !== "#000000";
+    const bgShown = shownBackgroundColor(doc.background) !== null;   // 画的背景显示着 = 导出的整幅图不透明（ORA 4 工单第 6 刀）
     // 2026-09-02 C6：三个下拉 = select-field 标准件（原生 <select> 退役）；值受控在这三个变量，锁定逻辑改写值 + refresh
     const fmtItems = [...listExportersByKind("image"), ...listExportersByKind("project")].map((exp) => ({ value: exp.id, label: exp.label }));
     let fmtV = c.format, scopeV: string = proj0 ? "all" : (c.scope || "merged"), tgtV: string = tgt0;
@@ -358,24 +353,9 @@ export function initExportImportMenu(ctx: AppContext) {
       if (!projOra) desk.export.target = tgtV;
       desk.export.layerMode = scopeV;
       if (!clipEl.disabled) desk.export.clipSelection = clipEl.checked;
-      // v0.9.14 导出底色：preset radio 直落；自定义走 hex/色名/色温 parse，非法=保留现值（半输入永不生效）。
-      //   项目格式（ora/psd）不碰像素 → 整节灰掉。
-      const bgChecked = popup.querySelector('input[name="expbg"]:checked') as HTMLInputElement | null;
-      const bgInput = popup.querySelector('input[name="expbgc"]') as HTMLInputElement;
-      const bgChip = popup.querySelector('[data-role="expbg-chip"]') as HTMLElement;
-      popup.querySelectorAll<HTMLInputElement>('input[name="expbg"]').forEach((r) => { r.disabled = proj; });
-      if (!proj && bgChecked) {
-        if (bgChecked.value !== "custom") desk.export.bg = bgChecked.value;
-        else {
-          const parsed = parseColorInput(bgInput.value);   // 带#恒hex / 裸串先色名（口径同色轮 hex 框）
-          if (parsed) desk.export.bg = parsed;
-        }
-      }
-      bgInput.disabled = proj || bgChecked?.value !== "custom";
-      const bgEff = parseExportBg(desk.export.bg);
-      bgChip.style.background = bgEff ? desk.export.bg : "transparent";
-      // v0.9.13/14 联动：defringe 只对「PNG 且透明底」有意义（涂了底 α 全 255；JPG 无 alpha；项目格式不碰像素）
-      defrEl.disabled = fmtV !== "png" || !!bgEff;
+      // v0.9.14 的导出底色 2026-12-15 退役：导出跟着眼前的画，底 = 画自己的背景（ORA 4 工单第 6 刀）。
+      // defringe 只对「PNG 且背景不显示」有意义（背景显示着 α 全 255；JPG 无 alpha；项目格式不碰像素）
+      defrEl.disabled = fmtV !== "png" || bgShown;
       if (!defrEl.disabled) desk.export.defringePng = defrEl.checked;
       _updateMenuSubLabels();
     };
@@ -394,18 +374,12 @@ export function initExportImportMenu(ctx: AppContext) {
       </div>
       <div class="menu-config-section">
         <div class="menu-config-title">${t("tm.configBg")}</div>
-        <label><input type="radio" name="expbg" value="transparent" ${bg0 === "transparent" ? "checked" : ""} ${proj0 ? "disabled" : ""} /> ${t("tm.bgTransparent")}</label>
-        <label><input type="radio" name="expbg" value="#ffffff" ${bg0 === "#ffffff" ? "checked" : ""} ${proj0 ? "disabled" : ""} /> ${t("tm.bgWhite")}</label>
-        <label><input type="radio" name="expbg" value="#000000" ${bg0 === "#000000" ? "checked" : ""} ${proj0 ? "disabled" : ""} /> ${t("tm.bgBlack")}</label>
-        <label><input type="radio" name="expbg" value="custom" ${bgCustom0 ? "checked" : ""} ${proj0 ? "disabled" : ""} /> ${t("tm.bgCustom")}
-          <input type="text" name="expbgc" maxlength="24" style="width:9em" placeholder="${t("tm.bgCustomPh")}" value="${bgCustom0 ? bg0 : ""}" ${(proj0 || !bgCustom0) ? "disabled" : ""} />
-          <i class="color-chip" data-role="expbg-chip" style="display:inline-block;vertical-align:middle;background:${parseExportBg(bg0) ? bg0 : "transparent"}"></i>
-        </label>
+        <div class="menu-config-note">${t("tm.bgFollowsPainting")}</div>
       </div>
       <div class="menu-config-section">
         <div class="menu-config-title">${t("tm.configRange")}</div>
         <label><input type="checkbox" name="clipsel" ${c.clipSelection ? "checked" : ""} ${(proj0 || !doc.selection) ? "disabled" : ""} /> ${t("tm.clipToSelection")}${doc.selection ? "" : `（${t("tm.noSelectionNow")}）`}</label>
-        <label><input type="checkbox" name="defringe" ${desk.export.defringePng ? "checked" : ""} ${(c.format !== "png" || !!parseExportBg(bg0)) ? "disabled" : ""} /> ${t("tm.defringe")}</label>
+        <label><input type="checkbox" name="defringe" ${desk.export.defringePng ? "checked" : ""} ${(c.format !== "png" || bgShown) ? "disabled" : ""} /> ${t("tm.defringe")}</label>
       </div>
       <div class="menu-config-section">
         <div class="menu-config-title">${t("tm.configUpscale")}</div>

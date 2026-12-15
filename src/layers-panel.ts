@@ -38,6 +38,8 @@ import { desk } from "./workbench-state.ts";
 import type { AppContext } from "./app-context.ts";
 import { iconHtml } from "@internal/workbench-elements";
 import { initExplodeSheet, openExplodeSheet } from "./explode-layers.ts";
+import { isEditingBackgroundColor, toggleBackgroundVisible, toggleBackgroundColorEdit } from "./background-edit.ts";
+import { isBackgroundColor } from "./common/painting-background.ts";
 
 // 「组 N」序号扫描的正则按当前语言的 name.groupN 模板生成（名字是数据，换语言从头起序无害）。
 function groupNameRe(): RegExp {
@@ -671,8 +673,18 @@ const LayersPanel = defineComponent({
       walk(doc.stackNodes, 0, null);
       return out;
     });
-    const L = { unreadableTip: t("lp.unreadableTip"), delUnreadable: t("lp.delUnreadable") };
-    return { rows, layersUi, L, delUnreadable: _deleteUnreadable };
+    // 背景那一行（ORA 4 工单第 6 刀）：颜色没有（老画、别的程序存的画）= 色块画成「没有」的样子。
+    const bg = computed(() => {
+      void docVersion.value;
+      const b = doc.background;
+      return { visible: b.visible, color: isBackgroundColor(b.color) ? b.color : null, editing: isEditingBackgroundColor() };
+    });
+    const L = {
+      unreadableTip: t("lp.unreadableTip"), delUnreadable: t("lp.delUnreadable"),
+      background: t("lp.background"), bgTip: t("lp.backgroundTip"), bgColor: t("lp.backgroundColor"),
+      bgVisible: t("lp.backgroundShown"), bgHidden: t("lp.backgroundHidden"),
+    };
+    return { rows, layersUi, L, delUnreadable: _deleteUnreadable, bg, EYE_OPEN, EYE_OFF, bgToggle: toggleBackgroundVisible, bgPick: toggleBackgroundColorEdit };
   },
   render: VUE_RENDER.layersPanel,
 });

@@ -25,7 +25,7 @@ import { areaResampleBytes } from "./backend/algorithms/resample-bytes.ts";
 import { encodePngFromBytes } from "./backend/png-codec.ts";
 import { defringeAlphaZero } from "./backend/algorithms/defringe.ts";
 import { auditExportAlpha, type AlphaAudit } from "./backend/algorithms/alpha-audit.ts";
-import { flattenToBg, parseExportBg } from "./backend/algorithms/flatten-bg.ts";
+import { flattenToBg } from "./backend/algorithms/flatten-bg.ts";
 import { canvasToBlob } from "./shell/image-io.ts";
 import { setOpened } from "@internal/gallery";   // active session 持久层（P5：device 回执条，永不同步）
 import type { PaintingView } from "./backend/workpiece/painting-view.ts";
@@ -105,7 +105,7 @@ export async function thumbBlobFromBytes(merged: { data: Uint8ClampedArray; w: n
 //   必须先于水印跑（水印是大片半透明，混进统计会污染判据）；③ 铺底后再贴 = 水印永远在底色**之上**。
 // upscale（家族周账 F-230，2026-11-09）：整数倍最近邻放大，排在**编码前最后一步**（底色 / defringe / 护栏统计都在原尺寸上做完，放大只复制像素）；
 //   上限由调用方先核（export-upscale.largestFittingUpscale，降了要告诉人）；这里再拦一道：放不下就抛，不出空图 / 不撑爆内存（Claude Fable 5.2 审时加）。
-export async function renderDocToImageBlob(doc: PaintingView, mime = "image/png", quality?: number, scope = "merged", cropRect?: { x: number; y: number; w: number; h: number } | null, defringe = false, bg = "transparent", selMask?: Uint8Array | null, onAudit?: (a: AlphaAudit) => void, upscale = 1) {
+export async function renderDocToImageBlob(doc: PaintingView, mime = "image/png", quality?: number, scope = "merged", cropRect?: { x: number; y: number; w: number; h: number } | null, defringe = false, selMask?: Uint8Array | null, onAudit?: (a: AlphaAudit) => void, upscale = 1) {
   // S9：合成走 GL（doc-render，与 display 同源，含 clip + 组隔离）。C3（债 d）：全字节管线——
   //   合成字节 → 裁剪/铺底全在字节上做；canvas 只剩 JPEG 编码边界（提案 §4 壳域合法名单）。
   //   scope==="active"：仅当前节点（组照常整树合成）；剥掉节点**自身**的 clippingMask（基底不在导出里，
@@ -113,7 +113,8 @@ export async function renderDocToImageBlob(doc: PaintingView, mime = "image/png"
   const nodes = scope === "active"
     ? (doc.activeLayer ? [{ ...(doc.activeLayer as unknown as Record<string, unknown>), clippingMask: false }] : [])
     : (doc.layers as unknown[]);
-  //   整幅画（scope 不是 "active"）：背景显示着 = 垫背景色、结果不透明（下面的导出底色、defringe 这时不起作用）；只导出当前节点 = 不垫，背景不是图层的像素。
+  //   整幅画（scope 不是 "active"）：背景显示着 = 垫背景色、结果不透明（defringe 这时不起作用）；只导出当前节点 = 不垫，背景不是图层的像素。
+  //   导出跟着眼前的画：v0.9.14 的「导出底色」设置 2026-12-15 退役（ORA 4 工单第 6 刀；user 12-14 改了 08-19「导出底色、画板底色、主题互不同步」）。
   const background = scope === "active" ? null : shownBackgroundColor(doc.background);
   let plane = nodes.length ? renderNodesToBytes(nodes, doc.width, doc.height, background) : { data: new Uint8ClampedArray(doc.width * doc.height * 4), w: doc.width, h: doc.height };
   if (!plane) throw new Error("GL unavailable; cannot composite export image");
@@ -130,22 +131,17 @@ export async function renderDocToImageBlob(doc: PaintingView, mime = "image/png"
     }
     plane = { data: cut, w: cw, h: ch };
   }
-  // 选区形状 mask（见函数头注释）：在底色/defringe 之前落——mask 外先透明，再谈铺底。
+  // 选区形状 mask（见函数头注释）：在 defringe / JPG 垫白之前落——mask 外先透明。
   if (selMask && selMask.length === plane.w * plane.h) {
     const d = plane.data;
     for (let i = 0; i < plane.w * plane.h; i++) d[i * 4 + 3] = Math.round(d[i * 4 + 3] * selMask[i] / 255);
   }
   if (!upscaleFits(plane.w, plane.h, upscale)) throw new Error(`export upscale x${upscale} of ${plane.w}x${plane.h} is over the size limit`);
-  // v0.9.14 导出底色（user 拍板：视图级，PNG 默认透明、JPG 默认白；与画板底色/UI 主题三分立不同步）。
-  const bgRgb = parseExportBg(bg);
-  // v134 (user：「导出 png 保留透明度！！」) PNG **默认**不涂底（bg=transparent），empty 区域 = 透明；
-  //   选了底色才 flatten（v0.9.14）——涂底后 α 全 255，defringe 自然无意义（UI 侧同款联动灰掉）。
+  // v134 (user：「导出 png 保留透明度！！」) PNG 不涂底：透明的地方 = 透明（背景显示着时合成图本来就不透明）。
   if (mime !== "image/jpeg") {
-    if (bgRgb) {
-      plane = { data: flattenToBg(plane.data, bgRgb.r, bgRgb.g, bgRgb.b), w: plane.w, h: plane.h };
-    } else {
+    if (background === null) {
       // #7 导出 alpha 护栏（2026-08-28）：只读统计，命中由调用方提示「黑底看一眼」。
-      //   只在这一支有意义——铺了底 α 全 255、JPG 无 alpha，误擦/喷出界被底色吃掉，不存在黑底翻车。
+      //   只在背景不显示时有意义——背景显示着 α 全 255、JPG 无 alpha，误擦/喷出界被底色吃掉，不存在黑底翻车。
       if (onAudit) onAudit(auditExportAlpha(plane.data, plane.w, plane.h));
       if (defringe) {
         // v0.9.13 贴图防黑边：α=0 区 RGB 回填边缘色（全字节管线才留得住——encodePngFromBytes 直写
@@ -159,8 +155,8 @@ export async function renderDocToImageBlob(doc: PaintingView, mime = "image/png"
     const png = await encodePngFromBytes(plane.data, plane.w, plane.h);
     return new Blob([png as unknown as BlobPart], { type: "image/png" });
   }
-  // JPG 无 alpha 通道 → 必须落底：配置底色，透明/缺省 = 白（v0.9.14 前是硬编码白）。纯字节数学。
-  const up = upscaleRgba(flattenToBg(plane.data, bgRgb?.r ?? 255, bgRgb?.g ?? 255, bgRgb?.b ?? 255), plane.w, plane.h, upscale);
+  // JPG 无 alpha 通道 → 透明的地方垫白（背景显示着时合成图本来就不透明，垫白不改任何像素）。纯字节数学。导出设置的说明行写着这一句。
+  const up = upscaleRgba(flattenToBg(plane.data, 255, 255, 255), plane.w, plane.h, upscale);
   const flat = up.data;
   // canvas 仅当 JPEG 编码器（壳域名单：jpg 编码）。全走 HTMLCanvasElement.toBlob，
   // 避开 Safari OffscreenCanvas.convertToBlob JPEG 返 null 的 bug。
@@ -209,11 +205,11 @@ export async function shareOrDownloadBlob(blob: Blob, filename: string, mime?: s
 // ---- 剪贴板 IO ----
 
 /** 把 doc 合成图复制到剪贴板（PNG）。iPad Safari / 桌面都支持。 */
-export async function copyImageToClipboard(doc: PaintingView, scope = "merged", cropRect?: { x: number; y: number; w: number; h: number } | null, defringe = false, bg = "transparent", selMask?: Uint8Array | null, onAudit?: (a: AlphaAudit) => void, upscale = 1) {
+export async function copyImageToClipboard(doc: PaintingView, scope = "merged", cropRect?: { x: number; y: number; w: number; h: number } | null, defringe = false, selMask?: Uint8Array | null, onAudit?: (a: AlphaAudit) => void, upscale = 1) {
   // iOS Safari 要求 clipboard.write 在 user gesture 内"同步"触达；**不能**先 await blob 再 write
   // （那个 await 跨过 gesture 窗口 → NotAllowedError）。把 renderDocToImageBlob 的 Promise<Blob>
   // 直接交给 ClipboardItem（lazy promise 写法），复用 writeImageBlobToClipboard 同款路径。
-  const blobPromise = renderDocToImageBlob(doc, "image/png", undefined, scope, cropRect, defringe, bg, selMask, onAudit, upscale)
+  const blobPromise = renderDocToImageBlob(doc, "image/png", undefined, scope, cropRect, defringe, selMask, onAudit, upscale)
     .then((blob) => { if (!blob) throw new Error("PNG generation failed"); return blob; });
   await writeImageBlobToClipboard(blobPromise);
 }

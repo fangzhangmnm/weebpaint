@@ -26,6 +26,7 @@ export interface LookOp {
 /** 看法的明文名单。加一类 = 在这里加一行 + 给它的入口标上 op（test/edit-lock-guard.test.mjs 钉：名单里的词必须真是某个写入口在用的标签）。 */
 export const LOOK_OPS: Readonly<Record<string, LookOp>> = Object.freeze({
   layerVisible: { inFile: true },    // 图层的眼睛（可见性）：影响成品、存在文件里
+  backgroundVisible: { inFile: true },   // 背景的眼睛（ORA 4 工单第 6 刀；user 12-14「眼睛归看法，颜色不归」→「对」）：进文件（stack.xml 的 <image> 上）。颜色 backgroundColor 不在表里 = 内容
   selection:    { inFile: false },   // 选区（画 / 加减 / 全选 / 反选 / 去选 / 扩张收缩 / 从图层建）：从不进文件，只是「要复制哪一块」
 });
 

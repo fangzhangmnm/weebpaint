@@ -41,7 +41,6 @@ export interface EditorRuntimeState {
   longPressPick: boolean;
   singleFingerDraw: boolean;
   pickMode: string;
-  checkerboard: boolean;
   toolStates: Record<string, ToolDial>;
 }
 export interface DialReactive {
@@ -151,7 +150,6 @@ export interface AppContext {
 
   // 跨模块函数
   setColor: (hex: string) => void;
-  applyCheckerboard: (on: boolean) => void;   // v319：真实现 settings-menu.applyCheckerboard
   renderLayersPanel: () => void;
   setGalleryOpen: (open: boolean) => void;
   checkQuotaAndWarn: () => Promise<void>;   // v319：真实现 gallery-shell，async 无参无返回值

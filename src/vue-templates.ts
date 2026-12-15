@@ -65,6 +65,15 @@ export const LAYERS_PANEL_TEMPLATE = `
         :can-move-out="r.canMoveOut" :move-targets="r.moveTargets"
       />
     </template>
+    <!-- 背景（ORA 4 工单第 6 刀）：永远是最下面一行；不能拖、不能删、不能选成当前图层。眼睛 = 看法（锁着能点），色块 = 内容（锁着点不动）。
+         色块点了 = 取色面板改的是背景色，再点一次 / 关掉取色面板 / 在画布上落笔 = 不改了（background-edit.ts）。 -->
+    <div class="layer-row layer-background-row" :class="{ editing: bg.editing }" :title="L.bgTip">
+      <button type="button" class="layer-vis" data-op="backgroundVisible" :class="{ 'hidden-icon': !bg.visible }"
+        :title="bg.visible ? L.bgVisible : L.bgHidden" @click.stop="bgToggle" v-html="bg.visible ? EYE_OPEN : EYE_OFF"></button>
+      <span class="layer-name">{{ L.background }}</span>
+      <button type="button" class="layer-bg-swatch" data-op="content" :class="{ 'no-color': !bg.color }"
+        :style="bg.color ? { background: bg.color } : null" :title="L.bgColor" :aria-pressed="bg.editing ? 'true' : 'false'" @click.stop="bgPick"></button>
+    </div>
   `;
 export const LAYER_ROW_TEMPLATE = `
     <div

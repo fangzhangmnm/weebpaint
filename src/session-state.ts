@@ -17,10 +17,12 @@ import { setBrushColor } from "./color-panel.ts";
 import { thumbBlobFromBytes, setCurrentSessionName, triggerDownload } from "./session.ts";
 import { renderNodesToBytes } from "./backend/doc-render.ts";
 import { shownBackgroundColor } from "./common/painting-background.ts";
+import { NEW_PAINTING_BACKGROUND } from "./backend/weebpaint-backend.ts";
+import { dropBackgroundEditForNewDoc } from "./background-edit.ts";
 import { encodeDocToOra, decodeOraToPainting, paintingDataToEncodeDoc, type DecodedPainting, type ExtraEntries } from "./backend/ora.ts";
 import { applyLoadedReferences, collectReferenceFilesForSave, clearCarriedReferences } from "./side-windows.ts";   // 参考目录（format 3）：载入灌注/保存收集
 import { FORMAT, judge, fmt, FormatTooNewError } from "./backend/format/migrate.ts";   // 格式版本纪律：按拍子判（app 版本号不参与）
-import { configureFormatNotice, beginFormatNotice, noteNewerMinor, noteTooNewPart, noteUnknownBlendModes, noteUnreadableLayers, noteDuplicateGuids } from "./format-notice.ts";   // 「更新版本写的」每张画每类最多说一次
+import { configureFormatNotice, beginFormatNotice, noteNewerMinor, noteTooNewPart, noteUnknownBlendModes, noteUnreadableLayers, noteDuplicateGuids, noteUnreadBackground } from "./format-notice.ts";   // 「更新版本写的」每张画每类最多说一次
 import { showNotice } from "@internal/workbench-elements";   // 「更新版本写的」走通知条
 import { flattenViewLeaves } from "./backend/workpiece/painting-view.ts";
 import { tLatin } from "./i18n/index.ts";
@@ -62,7 +64,7 @@ const errMsg = (e: unknown): string => String((e as { message?: unknown })?.mess
 
 interface OraWeebpaintState {
   reference?: unknown; color?: string; toolStates?: Record<string, unknown>;
-  palette?: unknown; checkerboard?: boolean; activeId?: number; activeLayerIndex?: number;
+  palette?: unknown; activeId?: number; activeLayerIndex?: number;
   viewport?: { scale?: number } & Record<string, unknown>;
   blender?: unknown;
 }
@@ -76,7 +78,7 @@ let referenceWindow: AppContext["referenceWindow"], paletteWindow: AppContext["p
 let setStatus: AppContext["setStatus"], withBusy: AppContext["withBusy"];
 let updateSaveStatus: AppContext["updateSaveStatus"];
 let pullSettingsAndState: AppContext["pullSettingsAndState"];
-let applyCheckerboard: AppContext["applyCheckerboard"], renderLayersPanel: AppContext["renderLayersPanel"];
+let renderLayersPanel: AppContext["renderLayersPanel"];
 let setGalleryOpen: AppContext["setGalleryOpen"];
 let checkQuotaAndWarn: AppContext["checkQuotaAndWarn"];
 // C2 记账：gallery↔session 双向依赖的反向半边（refresh×5 + invalidateEncrypted×2 经此句柄）——
@@ -389,7 +391,8 @@ async function leaveLocalDoc(): Promise<boolean> {
 function resetEditorState() {
   referenceWindow.clearAll?.(); referenceWindow.close?.();   // ?.=元素可能未升级（无 CE 环境），见 ReferenceWindowHandle 注
   paletteWindow.clear?.(); paletteWindow.close?.();
-  setBrushColor("#000000"); applyCheckerboard(false); state.filterBrush = null; applyBlenderSyncState();   // restore 路径绕 target（v0.9.11）
+  dropBackgroundEditForNewDoc();   // 背景色块正在借取色面板改色：上一幅画的预览作废（先于下面回灌界面时关面板 = 记一笔）
+  setBrushColor("#000000"); state.filterBrush = null; applyBlenderSyncState();   // restore 路径绕 target（v0.9.11）
   desk.reset();   // desk per-doc：开新文件/换画/卸载 → 重置 desk struct（stage4）
   _carriedDeskBytes = null; _extraEntries = new Map();   // 上一张画带着的原字节不许跟进新画
   clearCarriedReferences();                              // 同上：参考目录的原样携带（side-windows）
@@ -422,7 +425,7 @@ function restoreEditorStateFromOra(loaded: LoadedDoc) {
       if (patch) Object.assign(state.toolStates[tk], patch);
     }
   }
-  applyBlenderSyncState(ws?.blender);   // checkboard 已迁 desk → 经 wp:applyEditorState 应用（settings-menu 订阅）
+  applyBlenderSyncState(ws?.blender);
   if (ws?.activeId != null && wp2.layerTree!.setActive(ws.activeId!)) renderLayersPanel();
   else if (typeof ws?.activeLayerIndex === "number") {   // 兼容旧（扁平叶序 index）
     const leaf = flattenViewLeaves(doc.layers)[ws.activeLayerIndex!];
@@ -466,10 +469,9 @@ function restoreEditorStateFromOra(loaded: LoadedDoc) {
   if (savedToolStates || loaded._editorState != null) rack.applyToolState(editMode.current());
 }
 function _buildOraMeta() {
-  // 存前把运行时 board 视口 + checkboard 观感开关镜像进 desk（**不标脏**，见 syncRuntimeForSave 注）。
+  // 存前把运行时 board 视口镜像进 desk（**不标脏**，见 syncRuntimeForSave 注）。
   desk.syncRuntimeForSave(
     { tx: board.viewport.tx, ty: board.viewport.ty, scale: board.viewport.scale, rot: board.viewport.rot },
-    state.checkerboard,
     { toolDials: state.toolStates, palette: paletteWindow.getSerializedState(), blender: getBlenderSyncState() },
   );
   const referenceFiles = collectReferenceFilesForSave();
@@ -539,6 +541,8 @@ function adoptModel(loaded: LoadedDoc) {
     if (loaded._unreadableNodes?.length) noteUnreadableLayers(loaded._unreadableNodes);
     // 文件里有节点的 GUID 和前面的节点重复：后面的换了新的；说一次（ORA 4 工单第 3 刀）。老画没有 GUID、每个节点发新的，不说。
     if (loaded._guidsIssued?.duplicate) noteDuplicateGuids(loaded._guidsIssued.duplicate);
+    // 背景的颜色 / 眼睛有这一版读不了的值：当没有颜色 / 不显示，原文带着存回；说一次（ORA 4 工单第 4 刀读、第 6 刀接这一句）。
+    if (loaded._unreadBackground && (loaded._unreadBackground.color !== undefined || loaded._unreadBackground.visibility !== undefined)) noteUnreadBackground(loaded._unreadBackground);
     // 持久化立宪：读端把历史布局归一化过的话记一行（黑匣子看得见；保存时自然写成当前布局 = 「保存即自愈」）。
     if (loaded._layoutMigrated?.length) reportError(`[ora] layout normalized on read: ${loaded._layoutMigrated.join("; ")}`, "log");
     restoreEditorStateFromOra(loaded);
@@ -553,7 +557,7 @@ function adoptModel(loaded: LoadedDoc) {
       //   而不是沿用上一幅画留下的视口。
       board.fitToScreen();
     }
-    applyEditorStateToUI();   // desk：Unserialize 后把面板/checkboard 回灌 UI（各模块订阅 wp:applyEditorState）
+    applyEditorStateToUI();   // desk：Unserialize 后把面板 / per-doc 开关回灌 UI（各模块订阅 wp:applyEditorState）
     timelapseAdopt(loaded);   // 录制态从 ora sidecar 回读（per-doc sticky；回读失败自愈=作废+info）
   } finally { _loadingDoc = false; _lastInputAt = Date.now(); refreshEditLock(); }   // 换 doc = 坐下时钟归零（防跨 doc 误判新坐下）
 }
@@ -993,6 +997,7 @@ async function newDoc({ name, w, h, layer0Name, layer0Pixels }: { name: string; 
     input.clearHistory();
     wp2.load({
       width: w, height: h, xres: "72", yres: "72",   // 新建的画写 72（ORA 4 工单第 1 刀：读进来的画照文件，没有就不写）
+      background: NEW_PAINTING_BACKGROUND,           // 新建的画 = 背景显示、白色（ORA 4 工单第 6 刀；常量和无头后端 blank() 同一个）
       nodes: [{ name: layer0Name ?? `${tLatin("doc.layerName")} 1`, visible: true, opacity: 1, mode: "source-over", clippingMask: false, lockAlpha: false,
         pixels: layer0Pixels ? { rect: { x: 0, y: 0, w, h }, bytes: layer0Pixels } : null }],
     });
@@ -1023,6 +1028,7 @@ async function newTransientDoc({ w, h }: { w: number; h: number }): Promise<bool
     input.clearHistory();
     wp2.load({
       width: w, height: h, xres: "72", yres: "72",   // 新建的画写 72（ORA 4 工单第 1 刀：读进来的画照文件，没有就不写）
+      background: NEW_PAINTING_BACKGROUND,           // 新建的画 = 背景显示、白色（ORA 4 工单第 6 刀；常量和无头后端 blank() 同一个）
       nodes: [{ name: `${tLatin("doc.layerName")} 1`, visible: true, opacity: 1, mode: "source-over", clippingMask: false, lockAlpha: false, pixels: null }],
     });
     doc.clearSelectionOnLoad();
@@ -1450,16 +1456,17 @@ export function initSession(ctx: AppContext) {
   referenceWindow = ctx.referenceWindow; paletteWindow = ctx.paletteWindow;
   configureFormatNotice(
     // newer-minor 是「能用、有的看不到」→ info、10 s 自收；unknown-blend（有图层的混合模式这版不认识、先按正常显示）→ info、不自收（画面和文件写的不一样，留到人关掉）；part-too-new 关系到「这一部分看不到」→ warning、不自收
-    (kind, msg, part) => { showNotice({ id: `format-${kind}${part ? "-" + part : ""}`, level: kind === "newer-minor" || kind === "unknown-blend" || kind === "unreadable-layers" || kind === "duplicate-guids" ? "info" : "warning", text: msg, dismissLabel: t("upd.dismiss"), ...(kind === "newer-minor" ? { autoHideMs: 10_000 } : {}) }); },
+    (kind, msg, part) => { showNotice({ id: `format-${kind}${part ? "-" + part : ""}`, level: kind === "newer-minor" || kind === "unknown-blend" || kind === "unreadable-layers" || kind === "duplicate-guids" || kind === "unread-background" ? "info" : "warning", text: msg, dismissLabel: t("upd.dismiss"), ...(kind === "newer-minor" ? { autoHideMs: 10_000 } : {}) }); },
     (kind, part) => kind === "newer-minor" ? t("ss.docNewerMinor")
       : kind === "part-too-new" ? (part === "references" ? t("ref.carriedNoImport") : t("ss.docPartTooNew"))
       : kind === "unknown-blend" ? t("ss.docUnknownBlend")
       : kind === "unreadable-layers" ? t("ss.docUnreadableLayers", { n: part })
+      : kind === "unread-background" ? t("ss.docUnreadBackground")
       : t("ss.docDuplicateGuids", { n: part }));
   setStatus = ctx.setStatus; withBusy = ctx.withBusy;
   updateSaveStatus = ctx.updateSaveStatus;
   pullSettingsAndState = ctx.pullSettingsAndState;
-  applyCheckerboard = ctx.applyCheckerboard; renderLayersPanel = ctx.renderLayersPanel;
+  renderLayersPanel = ctx.renderLayersPanel;
   setGalleryOpen = ctx.setGalleryOpen;
   checkQuotaAndWarn = ctx.checkQuotaAndWarn;
   gallery = ctx.gallery;

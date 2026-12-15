@@ -352,3 +352,29 @@
   - 收了内核之后存一次的画号是 4.0.0，desk、录像写在新路径；没收内核的老三维读不了它（它自己的判断就是拒开）。
   - 内核测试名单少了 `test/app-version.test.mjs`。
 - 没碰：desk 的 `checkboard`、`export.bg` 两个键（第 6 刀）；app 的版本号；`api/`；`dist/`（验证时打过一次包，验完撤回了）。
+
+## 第 6 刀做出来的样子
+
+> 2026-12-15 Claude Opus 5.5 · 同一个 worktree（分支 `ora4`，接在第 5 刀 `99001446` 后面）· 没推开发版、没升版本号、没合回 main
+
+- 跑了：`npm test` 全套 1912 过、1 红（还是总账 lint 那一条指针，worktree 里路径找不到）；`tsc --noEmit` 过。GL smoke 没跑（这一刀不碰内核、不碰合成器）。`api/` 没重打（合回 main 时打）。
+- 真 app 无头（临时探针、不进仓，浅色和深色主题各跑一遍、都全过、零页面错误）：新建 → 面板最下面是「背景」、眼睛开、色块白、画布白、导出 PNG 不透明白；关眼睛 → 画布 = 主题底色（浅 `#e6e2d6` / 深 `#0a0a09`）、导出 PNG 透明；开眼睛、点色块、取色面板里填 `#2050c0` → 画布立刻变蓝（预览）、停手后记进画里、导出 PNG 不透明蓝；撤销一步一步回到新建时的白；锁着 → 眼睛能点、不脏、色块变淡、点了门闪一下、不进改色，点「接着改」后欠的那一笔进保存；开 `real/v3.0.0/plain.ora` → 背景不显示、没有颜色、色块画成「没有颜色」、画布是主题底色，第一次开眼睛 = 补白并显示、一步撤销回去。JPG 的像素没在探针里解出来看（只是一行垫白，见下）。
+- 做了什么：
+  - **面板**：`vue-templates.ts` 图层列表最后一行「背景」（眼睛 `data-op="backgroundVisible"`、色块 `data-op="content"`）；行本身点了什么都不做；`styles.css` 加这一行的样子、修改锁的淡化例外名单加 `backgroundVisible`。
+  - **两个动作** = 新文件 `src/background-edit.ts`：眼睛 = `LayersFace.setBackgroundVisible` 一步；文件里没有颜色时补白和打开并成一步（标签 `backgroundColor+backgroundVisible` = 内容，锁着不让）。色块 = 在取色面板的 target 栈上登记「改背景色」，拖动时 `board.setBackgroundPreview` 只改画面，停手 350 ms / 再点色块 / 关取色面板 / 在画布上落笔 / 锁上时记一步；背景没显示时挑了颜色 = 连眼睛一起开、并成一步。
+  - **修改锁表**：`edit-lock-table.ts` 加 `backgroundVisible: { inFile: true }`。
+  - **画布**：`board.ts` 的白纸常量和 `setShowCheckerboard` 拿掉；画布上垫什么只看 `_shownBackground()` = 预览色 ?? 画自己的背景；吸管、录像的帧跟着。
+  - **「透明显示」退役**：菜单项、`state.checkerboard`、`applyCheckerboard`、两条文案（四种语言）拿掉；desk 的 `checkboard` 进退役键表（读到不理、不进直通袋、不写）。
+  - **导出底色退役**：导出设置里那一节换成一行说明（跟着画的背景；JPG 没有透明、背景不显示时垫白）；`renderDocToImageBlob` / `copyImageToClipboard` / `ExportOpts` 的 `bg` 参数拿掉；desk 的 `export.bg` 停写（嵌在 `export` 里，读的时候本来就不认）。defringe 的勾在背景显示时灰掉（原来是选了底色时灰）。
+  - **新建的画**：`session-state.ts` 的 `newDoc` / `newTransientDoc` 用 `NEW_PAINTING_BACKGROUND`（第 4 刀放在无头后端的那个常量）。导入照片新建走 `newDoc`，同样。
+  - **第 4 刀留下的那一句**：背景的值这一版读不了时，打开说一句（`format-notice.ts` 的 `unread-background`，info 级，文案四种语言）。
+  - **desk 1.1.0 → 1.2.0**；冻样本 `real/v4.0.0-desk1.2.0`（三份）；`synthetic/future-minor/all-parts-ora4.ora` 删了重拼（desk minor 2 → 9，不然它不再比本版新；没出过门）。
+  - `__wpProbe` 多两个口：`background()`、`exportImageBytes(fmt)`（给探针看画的背景和导出的底）。
+- 和第四节写的不一样、或者第四节没写到的（Claude Opus 5.5 定的，user 没逐条批）：
+  1. **改色时画面先预览、停手才记一步**：取色面板拖一下就是一次「挑颜色」，每一下都记会攒一长串撤销。预览只在壳里（`board.setBackgroundPreview`），没给内核加「只改不记」的口（内核这一刀不动）。
+  2. **背景不显示时挑了颜色 = 连眼睛一起开**：预览就是显示着的样子，记下来的要和看到的一样。
+  3. **改背景色期间顶栏的笔刷色圆点显示背景色**：取色面板改谁、圆点显示谁，和油漆桶改色时同一个做法；色块外面亮一圈表示正在改背景色。
+  4. **内核的 `flatten-bg.ts` 没动**：`parseExportBg` 现在没有调用方了（壳里的都拿掉了），它在内核范围里、三维的内核拷贝里也有；要删等下次动内核时一起报。`flattenToBg` 照旧给 JPG 用。
+  5. 图标库里的 `checkerboard-background` 留在 sprite 里没删（重跑 extract 时自然掉）。
+- 内核只动了一行：`src/backend/format/migrate.ts` 的 `FORMAT.desk` 1.1.0 → 1.2.0（拍子表在内核里；给三维：收内核之后三维存出来的 desk 是 1.2.0，三维不写这两个键的话没有别的影响）。别的内核文件没碰。
+- 没碰：app 的版本号；`api/`；`dist/`（验证时打过一次包，验完撤回了）。

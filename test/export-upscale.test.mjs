@@ -35,7 +35,7 @@ describe("export-upscale · 接线守卫（F-230）", () => {
     const s = src("src/session.ts");
     assert(/plane = upscaleRgba\(plane\.data, plane\.w, plane\.h, upscale\);\n\s*const png = await encodePngFromBytes\(plane\.data, plane\.w, plane\.h\);/.test(s), "PNG 支");
     assert(/const up = upscaleRgba\(flattenToBg\([^\n]*\), plane\.w, plane\.h, upscale\);/.test(s), "JPG 支");
-    assert(/onAudit\?: \(a: AlphaAudit\) => void, upscale = 1\) \{\n[\s\S]*?renderDocToImageBlob\(doc, "image\/png", undefined, scope, cropRect, defringe, bg, selMask, onAudit, upscale\)/.test(s), "剪贴板那条也传");
+    assert(/onAudit\?: \(a: AlphaAudit\) => void, upscale = 1\) \{\n[\s\S]*?renderDocToImageBlob\(doc, "image\/png", undefined, scope, cropRect, defringe, selMask, onAudit, upscale\)/.test(s), "剪贴板那条也传");
   });
   it("png / jpg 导出器把 upscale 传下去；导出菜单四个去向都带；倍数从 desk 读", () => {
     const e = src("src/exporters.ts");
@@ -78,8 +78,8 @@ describe("export-upscale · 跟着画存（desk 顶层键 exportUpscale）", () 
     desk.export.upscale = 3; eq(desk.Serialize().exportUpscale, 3);
     desk.reset();
   });
-  it("拍子：desk 1.1.0（加可选字段 = minor，家族格式规矩）", () => {
-    eq(JSON.stringify(FORMAT.desk), JSON.stringify({ major: 1, minor: 1, patch: 0 }));
+  it("拍子：desk 1.1.0 起有这个键（加可选字段 = minor，家族格式规矩）；现在 1.2.0（2026-12-15 停写 checkboard / export.bg，ORA 4 工单第 6 刀）", () => {
+    eq(JSON.stringify(FORMAT.desk), JSON.stringify({ major: 1, minor: 2, patch: 0 }));
   });
   it("编码这一层自己也拦：放不下的倍数抛，不出空图（上一层先降、先告诉人）", () => {
     const s = src("src/session.ts");

@@ -9,7 +9,7 @@
 // edited by Claude Opus 5.5 2026-10-21（F-69：加 part-too-new 一类）
 import { note as diagNote } from "./diag-log.ts";
 
-export type FormatNoticeKind = "newer-minor" | "part-too-new" | "unknown-blend" | "unreadable-layers" | "duplicate-guids";
+export type FormatNoticeKind = "newer-minor" | "part-too-new" | "unknown-blend" | "unreadable-layers" | "duplicate-guids" | "unread-background";
 let _sink: ((kind: FormatNoticeKind, msg: string, part: string) => void) | null = null;
 let _message: (kind: FormatNoticeKind, part: string) => string = () => "";
 const _said = new Set<string>();   // `${kind}:${part}`——part-too-new 按部位分句（desk 说设置、references 说参考），各说一次
@@ -44,6 +44,12 @@ export function noteUnreadableLayers(nodes: readonly { why: string; tag: string;
 export function noteDuplicateGuids(n: number): void {
   diagNote("format", `${n} node(s) in the layer stack had a GUID that an earlier node already has: they were given fresh GUIDs`);
   say("duplicate-guids", String(n));
+}
+/** 这张画的背景（stack.xml 的 <image> 上）有这一版读不了的值（ORA 4 工单第 4 刀读进来、第 6 刀接上这一句）：颜色读不了 = 当没有颜色，
+ *  眼睛读不了 = 当不显示；原文带着存回，人在图层面板里改了那一样就存成改的。这张画第一次 = 说一句。 */
+export function noteUnreadBackground(unread: { color?: string; visibility?: string }): void {
+  diagNote("format", `background attributes this app cannot read (${[unread.color !== undefined ? `color="${unread.color}"` : "", unread.visibility !== undefined ? `visibility="${unread.visibility}"` : ""].filter(Boolean).join(", ")}): treated as not shown / no color, original values carried back on save`);
+  say("unread-background");
 }
 /** 某个子结构的 major 比本版新（desk / 录像 / 参考清单）：那部分按默认显示、原字节带着存回。这张画第一次 = 说一句。 */
 export function noteTooNewPart(part: string, fileStamp: string, appStamp: string): void {

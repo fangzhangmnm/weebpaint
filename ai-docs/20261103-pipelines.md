@@ -241,3 +241,14 @@ CatsUp：GLBoard.composite（参数同 render，去掉屏幕那几个）→ Rend
 | 向下合并、组烤成一张图层、盖印、只导出当前图层 | 不垫（要的是图层的像素） | 不传第四个参数 |
 
 文件：`stack.xml` 的 `<image>` 上 `weebpaint:background-color`、`weebpaint:background-visibility`（`backend/ora-stack-xml.ts`）。每一步碰多少东西：数据和读写不随画的大小涨；合成多一次整幅铺底（和以前铺白纸一样）。
+
+## 追记 2026-12-15（ORA 4 工单第 6 刀，Claude Opus 5.5；没推开发版，和第 1–6 刀一起出门）：背景的界面
+
+| 操作 | 流程 | 写令牌的标签 |
+|---|---|---|
+| 点背景那一行的眼睛 | 图层面板（`vue-templates.ts` 背景那一行，`data-op="backgroundVisible"`）→ `background-edit.ts toggleBackgroundVisible` → `LayersFace.setBackgroundVisible`，一步撤销。文件里没有颜色时：`history.withPoint` 里先 `setBackgroundColor("#ffffff")` 再 `setBackgroundVisible(true)`，并成一步 | `backgroundVisible`（看法，锁着能点）；补白那种 = `backgroundColor+backgroundVisible`（内容，锁着不让） |
+| 点色块改背景色 | `toggleBackgroundColorEdit` → 在 `color-panel` 的 target 栈上登记一个「改背景色」→ 取色面板每一下 = `board.setBackgroundPreview(hex)`（只改画面，不进画）→ 停手 350 ms / 再点色块 / 关取色面板 / 在画布上落笔 / 锁上 = `LayersFace.setBackgroundColor`，一步撤销（背景没显示 = 连眼睛一起开，并成一步） | `backgroundColor`（内容，锁着点不动） |
+| 换画 / 新建 / 还原 | `session-state resetEditorState` → `dropBackgroundEditForNewDoc`：没记的预览作废、不改了（要在回灌界面、关取色面板之前） | — |
+
+画布上垫什么只看画自己的背景：`board.ts _shownBackground()` = 预览色 ?? `shownBackgroundColor(doc.background)`；显示 = GLBoard 垫背景色，不显示 = doc 透明、底下是主题底色和点网格。吸管、录像的帧和画面一样带预览色。「白纸 = 显示常量」和「透明显示」开关退役。
+导出图片：底 = 画的背景（上一节的表），v0.9.14 的「导出底色」退役；JPG 在背景不显示时垫白（`session.ts renderDocToImageBlob`）。每一步碰多少东西：眼睛、颜色都不随画的大小涨；预览每一下多一帧重画（和改图层可见性一样）。
