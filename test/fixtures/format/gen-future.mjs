@@ -20,16 +20,19 @@ ensureZipLoaded();
 installDomParserShim();
 const { encodeDocToOra } = await import("../../../src/backend/ora.ts");
 const { zipPack, zipUnpack } = await import("../../../src/backend/zip.ts");
+const { DESK_PATH, TIMELAPSE_JSON_PATH } = await import("../../../src/backend/format/layout.ts");
 const { desk } = await import("../../../src/workbench-state.ts");
 const { TimelapseDocState } = await import("../../../src/backend/timelapse/timelapse-state.ts");
 const { createDeck, encodeDeck } = await import("@internal/reference-window/deck");
 
-//   synthetic/future-app/newer-app-same-format.ora —— 拍子全是本版（3.0.0 / desk 1.0.0），只有 wrote-with 是更新的 app：第二层「说一次 + 落盘前确认」的样本
-//       （2026-10-21 审计第 6 条）。stack.xml 的 <layer> 上还放了一个本版不认识的属性 weebpaint:future-layer-flag——本版存一次它就丢，这正是第二层存在的理由。
-//   synthetic/future-major/references-2.ora —— 参考清单 version 2（库只认到 1）：目录原样带着、这张画上不能再加参考、存回逐字节相同。
-// 已存在的文件跳过不重写（只增不改）；新加的样本用 new 标出来。
-const outputs = ["synthetic/future-minor/all-parts.ora", "synthetic/future-major/ora-4.ora", "synthetic/future-major/desk-2.ora",
-  "synthetic/future-app/newer-app-same-format.ora", "synthetic/future-major/references-2.ora"];
+// 2026-12-15（ORA 4 工单第 5 刀，Claude Fable 5.2）：ora 的号翻到 4.0.0 之后这个脚本只拼 4 这一代的两份——
+//   synthetic/future-minor/all-parts-ora4.ora —— ora 4.1.0 + 每个子结构 minor 更新 + 各带未知键 + `.weebpaint/future-notes.json`（新路径）。
+//   synthetic/future-major/ora-5.ora —— stack.xml weebpaint:format="5"：拒开。
+//   3 那一代的四份（future-minor/all-parts.ora、future-major/desk-2.ora、future-major/references-2.ora、future-app/newer-app-same-format.ora）
+//   是 2026-10-21 的这个脚本在 format 3 的写入器上拼的（脚本的那一版在 git 历史里），现在的写入器拼不出同样的字节；它们留着当 3 那一代的样本。
+//   future-major/ora-4.ora（3 的写入器写的内容、号改成 4）2026-12-15 删了：4 现在是真的号，那份不是任何 4 的写入器写的。
+// 已存在的文件跳过不重写（只增不改）。
+const outputs = ["synthetic/future-minor/all-parts-ora4.ora", "synthetic/future-major/ora-5.ora"];
 const skip = new Set(outputs.filter((rel) => existsSync(path.join(here, rel))));
 for (const rel of skip) console.log(`  exists, kept: ${rel}`);
 
@@ -37,7 +40,7 @@ const px = (w, h, paint) => { const d = new Uint8ClampedArray(w * h * 4); paint(
 const red = px(4, 4, (d, w) => { for (const [x, y] of [[0, 0], [1, 0], [0, 1], [1, 1]]) d.set([255, 0, 0, 255], (y * w + x) * 4); });
 const blue = px(1, 1, (d) => d.set([0, 0, 255, 255], 0));
 const leaf = (id, name, x, y, w, h, data) => ({
-  isGroup: false, id, name, visible: true, opacity: 1, mode: "source-over", clippingMask: false, lockAlpha: false,
+  isGroup: false, id, guid: `00000000-0000-4000-8000-00000000000${id}`, name, visible: true, opacity: 1, mode: "source-over", clippingMask: false, lockAlpha: false,
   bboxX: x, bboxY: y, bboxW: w, bboxH: h, getImageData: () => ({ data, width: w, height: h }),
 });
 const doc = () => ({ width: 4, height: 4, activeId: 2, referenceLayerId: null, layers: [leaf(1, "底", 0, 0, 4, 4, red), leaf(2, "点", 3, 3, 1, 1, blue)] });
@@ -70,8 +73,8 @@ const tl = new TimelapseDocState();
 tl.startRecording({ aspectW: 16, aspectH: 9, longEdge: 512 });
 await forge(outputs[0], { desk: desk.Serialize(), referenceFiles: encodeDeck(deck.snapshot(), { app: "weebpaint" }), timelapse: { json: tl.toJson(0), mp4: new Uint8Array(0) } }, (files) => {
   editXml(files, (x) => x.replace(/weebpaint:format-minor="\d+"/, 'weebpaint:format-minor="1"'));
-  editJson(files, ".weebpaint/editor-state.json", (j) => ({ ...j, minor: 2, futureDesk: { gizmo: true, level: 3 } }));
-  editJson(files, ".weebpaint/timelapse.json", (j) => ({ ...j, minor: 1, futureTimelapse: "keep me" }));
+  editJson(files, DESK_PATH, (j) => ({ ...j, minor: 2, futureDesk: { gizmo: true, level: 3 } }));
+  editJson(files, TIMELAPSE_JSON_PATH, (j) => ({ ...j, minor: 1, futureTimelapse: "keep me" }));
   editJson(files, ".weebpaint/references/manifest.json", (j) => ({ ...j, minor: 9, futureDeck: ["a", "b"] }));
   files[".weebpaint/future-notes.json"] = enc.encode(JSON.stringify({ hello: "from a newer WeebPaint" }));
 });
@@ -79,25 +82,7 @@ await forge(outputs[0], { desk: desk.Serialize(), referenceFiles: encodeDeck(dec
 // ② future-major：整张 ora 的 major 更新
 desk.reset();
 await forge(outputs[1], { desk: desk.Serialize() }, (files) => {
-  editXml(files, (x) => x.replace(/weebpaint:format="\d+"/, 'weebpaint:format="4"'));
+  editXml(files, (x) => x.replace(/weebpaint:format="\d+"/, 'weebpaint:format="5"'));
 });
 
-// ③ future-major：只有 desk 的 major 更新（ora 仍是本版）
-desk.reset();
-await forge(outputs[2], { desk: desk.Serialize() }, (files) => {
-  editJson(files, ".weebpaint/editor-state.json", (j) => ({ version: 2, minor: 0, patch: 0, panels: { reshaped: true }, brushTool: "now a string" }));
-});
-// ④ future-app：拍子全是本版，只有 wrote-with 更新；<layer> 上一个本版不认识的属性
-desk.reset();
-await forge(outputs[3], { desk: desk.Serialize() }, (files) => {
-  editXml(files, (x) => x.replace('weebpaint:active="true"', 'weebpaint:active="true" weebpaint:future-layer-flag="glow"'));
-});
-
-// ⑤ future-major：只有参考清单的 major 更新（库 DeckManifestTooNewError）
-desk.reset(); desk.refPanel.enabled = true;
-const deck2 = createDeck();
-deck2.add({ kind: "image", bytes: new Blob([PNG_STUB], { type: "image/png" }), vp: { tx: 1, ty: 2, scale: 3, rot: 0 } });
-await forge(outputs[4], { desk: desk.Serialize(), referenceFiles: encodeDeck(deck2.snapshot(), { app: "weebpaint" }) }, (files) => {
-  editJson(files, ".weebpaint/references/manifest.json", (j) => ({ ...j, version: 2, minor: 0, patch: 0, reshaped: true }));
-});
 console.log("now add rows to test/fixtures/format/README.md");

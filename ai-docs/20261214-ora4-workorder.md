@@ -324,3 +324,31 @@
   - `GLBoard.composite(doc, docBg)`：`doc.background` 显示着时垫它、`docBg` 不起作用；`doc` 是 `PaintingView` 时自动带着。三维现在传材质底色的做法在背景不显示时照旧。
   - 三维绘制第 35 刀等的三样都有了：数据和两个操作、合成图带不带背景色、存进 ORA 读回来还在。
 - 没碰：号（还是 3.0.0）；`edit-lock-table.ts`（`backgroundVisible` 那一行是第 6 刀，这一刀里它按内容算、锁着不能动）；图层面板；本仓 `CLAUDE.md`。大局图第五组对过一遍，没改图。
+
+## 第 5 刀做出来的样子
+
+> 2026-12-15 Claude Fable 5.2 · 同一个 worktree（分支 `ora4`，接在第 4 刀 `6b49ebc2` 后面）· 没推开发版、没升版本号、没合回 main（第 6 刀做完一起合）
+
+- 跑了：`npm test` 全套 1910 过、1 红（还是总账 lint 那一条指针，worktree 里路径找不到）；内核那一组 712 全过；`tsc --noEmit` 过。GL smoke 没跑（这一刀不碰合成）。`api/` 没重打（合回 main 时打）。
+- 真 app 无头（两样都跑了）：
+  - **正式版 v0.14.94 的包（远端 `prod` 分支解出来的）打开 4.0.0 的画**（`real/v4.0.0/` 三份，临时探针、不进仓）：三份都是拒开、留在图库、通知条「格式 4.0.0，这版只认到 3.0.0…请先「强制更新」再打开」、文件字节没动。
+  - **`tools/preflight/f12-format-discipline.mjs` 整个重写、全过**：major 5 拒开不写；4.1.0 的画说一次、没有确认面、存回未知键和没人认领的 entry 都在；desk major 更新的原字节写在新路径、老路径不再有；只有 wrote-with 更新的画没有警告、图层上不认识的属性存一次还在；参考清单 major 更新照旧；**`real/v3.0.0` 的老画打开不出提示，画一笔存出来的目录 = 第六节「4」那一列**（`data/<guid>.png` × 2、`.weebpaint/timelapse/timelapse.mp4` + `.json`、`.weebpaint/references/` 三个不动、`.weebpaint/workbench/editor-state.json`、缩略图最后；stack.xml 的号 4.0.0、没有 `weebpaint:id`、背景 `hidden` 不写颜色）。
+- 号：`FORMAT.ora = 4.0.0`，写的号是常数。读 0–3 照 `layout.ts` 读。
+- `.weebpaint/` 三个文件夹：路径的常量只在 `layout.ts`（`DESK_PATH`、`TIMELAPSE_MP4_PATH`、`TIMELAPSE_JSON_PATH`），`ora.ts` 的读和写都用它；`layout.ts` 最后加一步 ⑤ = 三条搬动（只改路径，字节对象原样）。
+- 退役的那一层拿掉的东西：`session-state.ts` 的三个旗标、`_gateNewerOverwrite` 和它的八处调用、`mayWrite`；`format-notice.ts` 的 `newer-app`；`save-status.ts` 的 `updateNewerBanner`、`styles.css` 的红边两条；四条文案（`ss.overwriteNewerTitle` / `Msg`、`ss.docNewerWarning`、`ss.notPushedNewer`，四种语言）。
+- 和第四节写的不一样、或者第四节没写到的（都是 Claude Fable 5.2 定的，user 没逐条批）：
+  1. **`editor-session` 里的 `mayWrite` 闸整个拿掉了**（第四节只写了 `session-state.ts` 的那一半）：它唯一的用处是那一层，留着就是一个没有人接的口。`test/editor-session-write-gate.test.mjs` 删了。
+  2. **`parseAppVersion` 拿掉了**（在 `ora.ts`，内核的）：唯一的用处是拿 wrote-with 比新旧。`test/app-version.test.mjs` 删了（内核测试名单 `test/kernel-tests.json` 少一行）。
+  3. **新旧两个名字都在一份文件里**（这一版写不出这种文件）：读新名字的那一个，老名字的那一个算没人认领的 entry、原样带着。
+  4. **`synthetic/future-major/ora-4.ora` 删了**，换成 `ora-5.ora`：那份是 3 的写入器写的内容、号改成 4；4 现在是真的号。样本目录的规矩是只增不改，这是唯一删掉的一份（拼的，不是真写出来的），README 里留了一行。
+  5. **3 那一代拼的四份未来样本留着**（`future-minor/all-parts.ora`、`future-major/desk-2.ora`、`references-2.ora`、`future-app/newer-app-same-format.ora`）：现在 ora 这一级判 older，测的是 desk / 录像 / 参考各自的 minor、major 更新和老路径 → 新路径。另拼了 4 这一代的 `future-minor/all-parts-ora4.ora`（4.1.0、新路径）。`gen-future.mjs` 现在只拼 4 这一代的两份。
+  6. **4.1.0 的画被 4.0.0 的程序存一次，号写回 4.0.0**（带着的东西都在）。这是「写的号 = 常数」的直接结果，第四节说的「以后加东西时再改成照内容算」还没做；第一次给 ora 升 minor 之前要先做。
+  7. **冻的样本 `real/v4.0.0` 是三份**：`plain.ora`（背景白色显示）、`references-live-timelapse.ora`（背景 `#336699` 不显示）、`carried.ora`（图层上不认识的属性、一个 src 是 SVG 的图层、一个不认识的元素、一个 `extra/unknown.bin`）。GUID 是写死的，重冻出来字节一样。样本里的 wrote-with 是 `v0.14.98-2026-12-15`（冻的时候 app 的版本号还没升）。
+  8. **F12 探针补了「先点门上的『接着改』」**：它是 10-21 写的，11-08 修改锁开了之后画不上去、文件不会被改写，这一条探针从那时起应该就是红的（没查它上一次是什么时候跑的）。通知条不跟着换画收，探针每一节只看新出来的。
+- 测试：`test/format-samples.test.mjs` 加 `real/v4.0.0` 一组三条、3 那一代的 minor 样本一条，老样本的断言照「3 → 4 有三条搬动、ora 判 older」改；`test/format-layout.test.mjs` 加两条（三个文件搬进文件夹、新旧两个名字都在）；`test/format-migrate.test.mjs`、`test/timelapse-ora.test.mjs`、`test/format-ora-unreadable.test.mjs` 照新号新路径改；`test/fixtures/format/ora-reencode-golden.json` 重冻（核过：16 份老样本只有 `weebpaint:format="3"` → `"4"` 这一处变了；去掉 `ora-4.ora`、加五份新样本）。
+- 改了字的规矩：`migrate.ts` 头、`ora-stack-xml.ts` 的号的说明、`layout.ts` 头、`ora.ts` 的目录表、本仓 `CLAUDE.md`「持久化立宪」那一条和大局图那一条、`test/fixtures/format/README.md`、`ai-docs/golden/README.md`。大局图只改了头上那一行状态（图里画的本来就是 4）。
+- **给三维的**：
+  - `ora.ts` 不再导出 `parseAppVersion`；`KNOWN_WEEBPAINT_ENTRIES` 的三个路径换成新的；`layout.ts` 多导出 `DESK_PATH`、`TIMELAPSE_MP4_PATH`、`TIMELAPSE_JSON_PATH`。
+  - 收了内核之后存一次的画号是 4.0.0，desk、录像写在新路径；没收内核的老三维读不了它（它自己的判断就是拒开）。
+  - 内核测试名单少了 `test/app-version.test.mjs`。
+- 没碰：desk 的 `checkboard`、`export.bg` 两个键（第 6 刀）；app 的版本号；`api/`；`dist/`（验证时打过一次包，验完撤回了）。

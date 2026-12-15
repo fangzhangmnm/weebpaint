@@ -26,10 +26,6 @@ export interface EditorAdapter {
   // 可选：某身份的字节**成功落盘**后 fire（本地写成即算；push 与否不影响）。app 域用来作废派生缓存
   //   （如画作缩略图）。本模块仍 content-blind——只报「name 的字节变了」，不知道变了什么。
   onSaved?(name: string): void;
-  // 可选：本轮准不准落盘。false → persist 不 encode 不 save、内存脏 / push-pending 原样保住（下次再问）；缺 = 恒准。
-  //   用途（2026-10-21 审计）：「较新 app 写的画 → 覆盖前确认」那一层以前只拦 app 层的保存入口，本模块的 autosave / 失焦 /
-  //   关页 / 退出推云绕过了它——没确认就把旧格式写回去。闸放在 persist 咽喉，哪条触发都过它。
-  mayWrite?(): boolean;
   // 可选（2026-11-08，家族「源文件原则上只读」）：这个身份此刻是不是锁着（没有活着的解锁）。锁着的文档不该有改动——界面那层不收输入；
   //   这里是保存这一层的拦：锁着 ∧（内存脏 ∨ 人按了存）→ persist 抛 EditLockedError、脏原样保住（不许吞：走到这里说明上一层漏了）；
   //   锁着 ∧ 只欠一推 → 什么都不做（字节早就在本机了，补推归库的 dirty.pushAll / 「处理…」，不走保存）。
@@ -126,7 +122,7 @@ export function createEditorSession(config: EditorSessionConfig): EditorSession 
   //        不变量：flushLocal / flushAndPush / forceSaveAndPush / open / rename / delete 的 Promise 落地 = 它承诺的事真的做完了，或者抛了。
   //     ② 钉身份：一轮保存在起跑那一刻钉住「存给谁」（名字 + 身份代数）。字节只落到那个名字下；收尾改旗标之前先对代数，
   //        不是同一场了就不碰（adopted / release 是同步的，排不进队，会在一轮保存的 await 窗口里把身份换掉）。
-  //   ⚠ adapter 的回调（encode / adopt / onSaved / mayWrite…）里不许 await 本模块的任何异步入口：那是队里的自己等队尾的自己。
+  //   ⚠ adapter 的回调（encode / adopt / onSaved / editLocked…）里不许 await 本模块的任何异步入口：那是队里的自己等队尾的自己。
   //   推挂死会不会把队卡死：和以前 `_saving` 永远放不开是同一个前提——库的 Graph 传输层带超时（app-store.ts GRAPH_TRANSPORT），到点就抛。
   let _tail: Promise<void> = Promise.resolve();
   function serial<T>(op: () => Promise<T>): Promise<T> {
@@ -168,7 +164,6 @@ export function createEditorSession(config: EditorSessionConfig): EditorSession 
   async function persistNow(tryPush: boolean, force = false): Promise<void> {
     const need = force || (tryPush ? (_dirty || _pushPending) : _dirty);   // 轮到自己时才判断：前面那一轮可能已经把该存的存了
     if (!_name || !need) return;
-    if (editor.mayWrite && !editor.mayWrite()) return;   // 闸：app 层说这张画此刻不准写（较新 app 写的、还没确认覆盖）→ 什么都不动，脏保住
     const name = _name, gen = _gen;                     // 钉住：这一轮存的是谁（见上「钉身份」）
     const mine = (): boolean => gen === _gen;           // 还是起跑时那一场吗
     // 锁（2026-11-08）：新建还没首存的不问。锁着 ∧ 有改动 / 人按了存 → 响亮抛、脏保住；锁着 ∧ 只欠一推 → 不走保存（补推归库）。

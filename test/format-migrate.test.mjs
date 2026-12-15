@@ -19,7 +19,7 @@ describe("格式拍子 · 表", () => {
       assert(Number.isInteger(s.major) && Number.isInteger(s.minor) && Number.isInteger(s.patch), c);
       assert(Number.isInteger(MISSING_MAJOR[c]), c);
     }
-    eq(FORMAT.ora.major, 3); eq(MISSING_MAJOR.ora, 0);
+    eq(FORMAT.ora.major, 4); eq(FORMAT.ora.minor, 0); eq(FORMAT.ora.patch, 0); eq(MISSING_MAJOR.ora, 0);
     eq(MAJOR_KEY.desk, "version"); eq(MAJOR_KEY.timelapse, "v"); eq(MAJOR_KEY.brush, "version"); eq(MAJOR_KEY.rackMeta, "version");
   });
   it("每个 JSON 子结构从 MISSING_MAJOR 到本版 major 的每一步都有 STEP（纪律：major +1 必须带升级函数）", () => {

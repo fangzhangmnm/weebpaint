@@ -7,10 +7,11 @@
 //   stack.xml                XML 描述 <image><stack><layer .../></stack></image>
 //   data/<guid>.png          每层的 PNG bitmap（任意尺寸，由 stack.xml 的 x/y 决定位置；照这一层的 GUID 起名，ORA 4 工单第 3 刀）
 //   mergedimage.png          整图合成预览（OneDrive 缩略图 / 其他 reader 兜底用）
-//   .weebpaint/timelapse.mp4 可选：timelapse 录像（直接可播；spec=ai-docs/20260819-timelapse-spec.md）
-//   .weebpaint/timelapse.json 可选：录制状态（开关 sticky/取景框 pin/n/motionSamples）
+//   .weebpaint/timelapse/timelapse.mp4 可选：timelapse 录像（直接可播；spec=ai-docs/20260819-timelapse-spec.md）
+//   .weebpaint/timelapse/timelapse.json 可选：录制状态（开关 sticky/取景框 pin/n/motionSamples）
 //   .weebpaint/references/    参考窗（format 3 起独立目录：manifest.json + r<i>.<ext>；契约归 @internal/reference-window）
-//   .weebpaint/editor-state.json  desk
+//   .weebpaint/workbench/editor-state.json  desk
+//   （`.weebpaint/` 一家一个文件夹 = format 4，ORA 4 工单第 5 刀；路径的常量在 format/layout.ts）
 //   Thumbnails/thumbnail.png 小缩略图（最长边 ≤ 256，规范要求）——**必须最后 entry**（云端 byte-range 尾窗契约）
 // 读端只认这一种布局：历史布局由 format/layout.ts 归一化（那张表是过去散在这里的全部兼容分支）。
 //
@@ -30,7 +31,7 @@ let _oraLog: (msg: string) => void = () => {};
 export function setOraLogReporter(fn: (msg: string) => void): void { _oraLog = fn; }
 const reportError = (err: unknown, _level?: string) => _oraLog(String(err instanceof Error ? err.message : err));
 import { zipPack, zipUnpack } from "./zip.ts";
-import { normalizeLayout, REFERENCES_DIR } from "./format/layout.ts";
+import { normalizeLayout, REFERENCES_DIR, DESK_PATH, TIMELAPSE_MP4_PATH, TIMELAPSE_JSON_PATH } from "./format/layout.ts";
 import type { Stamp } from "./format/migrate.ts";
 import { areaResampleBytes } from "./algorithms/resample-bytes.ts";
 import { defringeAlphaZero } from "./algorithms/defringe.ts";
@@ -147,7 +148,7 @@ export type ReferenceFiles = Map<string, Uint8Array>;
 //     + 读了的图层的像素文件 + 读不了的图层指着的文件（那些跟着节点走：UnreadableStackNode.files）。
 //   旧轨 webpaint/state.json 这一版只读不写，也在没人认领的里面：原样留着。
 export const WEEBPAINT_DIR = ".weebpaint/";
-export const KNOWN_WEEBPAINT_ENTRIES: readonly string[] = [".weebpaint/timelapse.mp4", ".weebpaint/timelapse.json", ".weebpaint/editor-state.json"];
+export const KNOWN_WEEBPAINT_ENTRIES: readonly string[] = [TIMELAPSE_MP4_PATH, TIMELAPSE_JSON_PATH, DESK_PATH];
 /** 写端自己写的、名字固定的 entry。 */
 const WRITER_FIXED_ENTRIES: readonly string[] = ["mimetype", "stack.xml", "mergedimage.png", "Thumbnails/thumbnail.png"];
 export type ExtraEntries = Map<string, Uint8Array>;
@@ -264,20 +265,20 @@ async function renderThumbnailAdaptive(merged: MergedImage, filled: MergedImage,
 
 /** doc → Blob (.ora)
  *
- * ══ zip 布局契约（format 3，2026-09-29 持久化立宪；format 2 = 2026-08-30 user 拍板；动布局必须上报+附目录表 = CLAUDE.md 纪律）══
+ * ══ zip 布局契约（format 4，2026-12-15 ORA 4 工单；format 3 = 2026-09-29 持久化立宪；format 2 = 2026-08-30 user 拍板；动布局必须上报+附目录表 = CLAUDE.md 纪律）══
  * 终态目录表（写端唯一形状）：
  *   mimetype                              ← ORA spec 强制第一
  *   stack.xml                             ← 结构 + wrote-with / weebpaint:format；<image> 上有背景（weebpaint:background-color / -visibility，ORA 4 工单第 4 刀）
  *   mergedimage.png                       ← spec；背景显示时带背景色、不透明；不显示时保留 alpha，alpha 为 0 的 texel 的 RGB 是 defringe 填的（2026-12-15）
  *   data/<guid>.png × N                   ← spec；人画的像素原样，不填；照图层的 GUID 起名（ORA 4 工单第 3 刀；之前是 data/layer<id>.png）
  *   <读不了的图层指着的文件>              ← 原路径原样（第 2 刀）
- *   .weebpaint/timelapse.mp4 / .json      ← 录像（format 2 起 mp4 与 json 团圆）
+ *   .weebpaint/timelapse/timelapse.mp4 / .json ← 录像（format 4 起住自己的文件夹；format 2、3 时直接在 .weebpaint/ 下）
  *   .weebpaint/references/manifest.json   ← 参考窗清单（format 3；契约归 @internal/reference-window）
  *   .weebpaint/references/r<i>.<ext>      ← 参考窗的每张卡（同上，本 codec 不解释）
- *   .weebpaint/editor-state.json          ← desk（format 3 起不再含 refPanels）
+ *   .weebpaint/workbench/editor-state.json ← desk（format 4 起住 workbench/；format 3 起不再含 refPanels）
  *   <没人认领的 entry>                    ← 原路径原样，不管在哪个目录（第 2 刀）
  *   Thumbnails/thumbnail.png              ← spec 强制，恒最后（byte-range 尾窗契约）；同样 defringe 过
- * 心智模型：根目录 = ORA spec 领土；`.weebpaint/` = 全部 WP 私货（与云端 store `.weebpaint/` 同义）。
+ * 心智模型：根目录 = ORA spec 领土；`.weebpaint/` = 不是画的东西，一家一个文件夹（workbench / timelapse / references）；画自己的私有数据写在 stack.xml 里、带 weebpaint: 前缀。
  * **非点 `weebpaint/` 已停写**（format 2）；读端兜底链见 decode 尾部路由表——只读不写、保存即自愈。
  * （旧轨 webpaint/state.json v0.8.21 停写——ADR-0008 §9；decode 读兼容保留存量。）
  */
@@ -329,11 +330,11 @@ export async function encodeDocToOra(doc: EncodeDoc, opts: EncodeOpts) {
     if (!entries.some((e) => e.path === f.path)) entries.push({ path: f.path, data: f.bytes });
   }
 
-  // timelapse 录像：mp4 是大块 → 中部（layer 之后）；format 2 起与 json 同住 .weebpaint/。
+  // timelapse 录像：mp4 是大块 → 中部（layer 之后）；和 json 同住 .weebpaint/timelapse/。
   // 两者都必须排在 Thumbnails/thumbnail.png 之前（byte-range 尾窗契约，见下）。zip STORE 不再压（mp4 已是压缩流）。
   if (opts.timelapse) {
-    if (opts.timelapse.mp4.length > 0) entries.push({ path: ".weebpaint/timelapse.mp4", data: opts.timelapse.mp4 });
-    entries.push({ path: ".weebpaint/timelapse.json", data: opts.timelapse.json });
+    if (opts.timelapse.mp4.length > 0) entries.push({ path: TIMELAPSE_MP4_PATH, data: opts.timelapse.mp4 });
+    entries.push({ path: TIMELAPSE_JSON_PATH, data: opts.timelapse.json });
   }
 
   // 参考目录（format 3）：库编好的一组文件原样写入，顺序照库给的（manifest.json 在前）。
@@ -348,11 +349,11 @@ export async function encodeDocToOra(doc: EncodeDoc, opts: EncodeOpts) {
       entries.push({ path, data: data instanceof Blob ? new Uint8Array(await data.arrayBuffer()) : data });
     }
   }
-  // desk struct（desk per-doc）→ .weebpaint/editor-state.json（旧轨 webpaint/state.json v0.8.21 停写）。
+  // desk struct（desk per-doc）→ .weebpaint/workbench/editor-state.json（旧轨 webpaint/state.json v0.8.21 停写）。
   if (opts.desk instanceof Uint8Array) {
-    entries.push({ path: ".weebpaint/editor-state.json", data: opts.desk });   // 原字节带回（major 比本版新）
+    entries.push({ path: DESK_PATH, data: opts.desk });   // 原字节带回（major 比本版新）
   } else if (opts.desk && typeof opts.desk === "object") {
-    entries.push({ path: ".weebpaint/editor-state.json", data: JSON.stringify(opts.desk) });
+    entries.push({ path: DESK_PATH, data: JSON.stringify(opts.desk) });
   }
   // 没人认领的 entry：原路径原样写回（缩略图之前）。路径是写端自己写的名字、或者前面已经写过 = 调用方交错了东西 → 抛（写下去就是同一个路径两份）。
   if (opts.extraEntries) {
@@ -495,36 +496,19 @@ export async function decodeOraToPainting(blob: Blob, opts: { newGuid?: () => st
     }
   }
   // timelapse：原文/原字节随行（解析与自愈在 TimelapseDocState.restore，codec 不掺语义）。
-  const tlJson = files[".weebpaint/timelapse.json"];
+  const tlJson = files[TIMELAPSE_JSON_PATH];
   if (tlJson) out._timelapseJson = bytesToString(tlJson);
-  const tlMp4 = files[".weebpaint/timelapse.mp4"];
+  const tlMp4 = files[TIMELAPSE_MP4_PATH];
   if (tlMp4) out._timelapseMp4 = tlMp4;
   // desk struct（desk per-doc）；缺失（老画作/不向后兼容）→ 留 undefined，adopt 时 reset 到默认。
-  const deskJson = files[".weebpaint/editor-state.json"];
+  const deskJson = files[DESK_PATH];
   if (deskJson) {
     out._editorStateBytes = deskJson;
     try {
       out._editorState = JSON.parse(bytesToString(deskJson));
     } catch (e) {
-      reportError(new Error("[ora] .weebpaint/editor-state.json parse failed: " + String(e)), "log");
+      reportError(new Error(`[ora] ${DESK_PATH} parse failed: ` + String(e)), "log");
     }
   }
   return out;
-}
-
-// 把版本号字符串解析成可比较的整数，横跨新旧两种命名制（0.4 纪元换制）：
-//   新制 "v0.4.0-2026-07-22" / "v0.4.0" → (major*100+minor)*1e6+patch
-//   旧制 "v438-2026-07-18" / "v438"     → 统一归入 0.3 纪元（= v0.3.438），与新制全序可比
-// （旧制 patch 是单调单序列，所以 v438 < v0.4.0 < v0.4.10 < v0.5.0 成立。）
-// 失败 → null（caller 跳过比较；零信息时不警告）。
-// 用途 = session-state「较新 app 写的画 → 说一次 + 覆盖前确认」那一层（2026-10-21 曾随格式拍子一起删，同日审计恢复：拍子兜不住 stack.xml 内部）。
-export function parseAppVersion(s: string | null | undefined): number | null {
-  if (!s) return null;
-  const str = String(s);
-  const dotted = str.match(/^v(\d+)\.(\d+)\.(\d+)/);
-  if (dotted) {
-    return (parseInt(dotted[1], 10) * 100 + parseInt(dotted[2], 10)) * 1_000_000 + parseInt(dotted[3], 10);
-  }
-  const legacy = str.match(/^v(\d+)/);
-  return legacy ? 3 * 1_000_000 + parseInt(legacy[1], 10) : null;
 }

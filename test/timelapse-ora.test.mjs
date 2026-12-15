@@ -47,8 +47,8 @@ describe("timelapse · ora 集成", () => {
     const bytes = await blobBytes(blob);
 
     // format 2（0830 布局拍板）：mp4 与 json 团圆同住 .weebpaint/（根目录路径停写，读端兜底旧根）。
-    const offMp4 = nameOffset(bytes, ".weebpaint/timelapse.mp4");
-    const offJson = nameOffset(bytes, ".weebpaint/timelapse.json");
+    const offMp4 = nameOffset(bytes, ".weebpaint/timelapse/timelapse.mp4");
+    const offJson = nameOffset(bytes, ".weebpaint/timelapse/timelapse.json");
     const offThumb = nameOffset(bytes, "Thumbnails/thumbnail.png");
     assert(offMp4 > 0 && offJson > 0 && offThumb > 0, "三个 entry 都得在");
     assert(offMp4 < offThumb, "timelapse.mp4 必须排在 thumbnail 之前");
@@ -72,7 +72,7 @@ describe("timelapse · ora 集成", () => {
     const blob = await encodeDocToOra(mkDoc(), { whenNoMergedImage: "write-transparent-placeholder", wroteWith: "v-test", timelapse: saved });
     const bytes = await blobBytes(blob);
     eq(nameOffset(bytes, "timelapse.mp4"), -1);
-    assert(nameOffset(bytes, ".weebpaint/timelapse.json") > 0, "json 应在");
+    assert(nameOffset(bytes, ".weebpaint/timelapse/timelapse.json") > 0, "json 应在");
     const dec = await decodeOraToPainting(blob);
     const back = TimelapseDocState.restore(dec._timelapseJson ?? null, dec._timelapseMp4 ?? null);
     eq(back.restoreIssue, null);

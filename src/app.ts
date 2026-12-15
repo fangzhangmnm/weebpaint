@@ -71,7 +71,7 @@ import { selectionToNewLayer, initSelectionOps } from "./selection-ops.ts";
 import { initFillMode } from "./fill-mode.ts";
 import { initPerspEdit } from "./persp-edit.ts";
 import { initShapeToolbar } from "./shape-toolbar.ts";   // 形状条（ADR-0005；2026-09-18 回滚复活：独立顶栏动词位 + 工厂上下文条；ADR-0013 几何 extension 已删）
-import { updateSaveStatus, updateNewerBanner } from "./save-status.ts";
+import { updateSaveStatus } from "./save-status.ts";
 import { initErrorBadge, reportError } from "./error-badge.ts";
 import { editWriteGate, refreshEditLock, isEditLocked, unlockLocalFile, canLockNow, lockLocalFile, onEditLockChange } from "./edit-lock.ts";
 import { setMenuOpen } from "./settings-menu.ts";
@@ -381,7 +381,7 @@ const ctx: AppContext = freezeCtx({
   backend,
   state, dialReactive, currentBrush, editMode, doc, board, input, history, layers, wp2, layerTiles: wp2.layerTiles, isMidOperation,
   rack, setStatus, withBusy, leftDial,
-  updateSaveStatus, updateZoomLabel, updateNewerBanner, pullSettingsAndState,
+  updateSaveStatus, updateZoomLabel, pullSettingsAndState,
   _suppressTransientPanels, _restoreTransientPanels, _bringPanelTop,
   _commitTransform, _cancelTransform, selectionToNewLayer,
   importImageAsLayer,   // selection-ops 的 Ctrl+V 粘贴 / drop 用（hoisted function）

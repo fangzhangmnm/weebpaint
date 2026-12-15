@@ -42,7 +42,7 @@ export function initDevConsole() {
   const WP = (window.WeebPaint = window.WeebPaint || {});
   WP.fetchOraThumbnail = fetchOraThumbnail;
   // 探针 / 调试：当前会话的只读快照（不暴露动词）。
-  WP.docState = () => ({ home: session.home, dirty: session.dirty, pushPending: session.pushPending, newer: session.loadedDocIsNewer, confirmed: session.loadedDocNewerConfirmed });
+  WP.docState = () => ({ home: session.home, dirty: session.dirty, pushPending: session.pushPending });
   WP.cloudThumbStats = () => ({ cache: { ...cloudThumbStats } });   // 路径分布（硬扫/CD/加密）已下沉进库 getPeek，不再从 app 暴露
   WP.cloudThumbResetStats = () => { cloudThumbResetStats(); };
   WP.cloudThumbSkipCache = (on = true) => {

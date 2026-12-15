@@ -2,7 +2,7 @@
  "about": "仓里每一份 ora 样本「解开（注入按先后数数的 GUID 来源，每份从 1 数）→ 再编（wroteWith=golden）」得到的 stack.xml 字符串和条目名单。守 test/ora-ids-unchanged.test.mjs：老样本再编出来的东西不会不知不觉地变。重冻 = UPDATE_ORA_REENCODE_GOLDEN=1 跑那一条。created 2026-11-12 by Claude Opus 5.5（当时的生成 = 画画仓 3c3fe37 = v0.14.88）；2026-12-15 Claude Fable 5.2：ORA 4 工单第 1 刀重冻 future-app/newer-app-same-format 一份（带着的属性）；第 3 刀整份重冻（weebpaint:guid 取代 weebpaint:id、像素文件 = data/<guid>.png）",
  "samples": {
   "format/real/v1/plain.ora": {
-   "stack": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.3\" w=\"4\" h=\"4\" xres=\"72\" yres=\"72\" xmlns:weebpaint=\"https://github.com/fangzhangmnm/weebpaint/ns\" weebpaint:format=\"3\" weebpaint:format-minor=\"0\" weebpaint:format-patch=\"0\" weebpaint:wrote-with=\"golden\" weebpaint:background-visibility=\"hidden\">\n  <stack name=\"root\">\n    <layer name=\"点\" src=\"data/00000000-0000-4000-8000-000000000002.png\" x=\"3\" y=\"3\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000002\" weebpaint:active=\"true\" />\n    <layer name=\"底\" src=\"data/00000000-0000-4000-8000-000000000001.png\" x=\"0\" y=\"0\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000001\" />\n  </stack>\n</image>\n",
+   "stack": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.3\" w=\"4\" h=\"4\" xres=\"72\" yres=\"72\" xmlns:weebpaint=\"https://github.com/fangzhangmnm/weebpaint/ns\" weebpaint:format=\"4\" weebpaint:format-minor=\"0\" weebpaint:format-patch=\"0\" weebpaint:wrote-with=\"golden\" weebpaint:background-visibility=\"hidden\">\n  <stack name=\"root\">\n    <layer name=\"点\" src=\"data/00000000-0000-4000-8000-000000000002.png\" x=\"3\" y=\"3\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000002\" weebpaint:active=\"true\" />\n    <layer name=\"底\" src=\"data/00000000-0000-4000-8000-000000000001.png\" x=\"0\" y=\"0\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000001\" />\n  </stack>\n</image>\n",
    "entries": [
     "Thumbnails/thumbnail.png",
     "data/00000000-0000-4000-8000-000000000001.png",
@@ -13,7 +13,7 @@
    ]
   },
   "format/real/v1/reference-timelapse.ora": {
-   "stack": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.3\" w=\"4\" h=\"4\" xres=\"72\" yres=\"72\" xmlns:weebpaint=\"https://github.com/fangzhangmnm/weebpaint/ns\" weebpaint:format=\"3\" weebpaint:format-minor=\"0\" weebpaint:format-patch=\"0\" weebpaint:wrote-with=\"golden\" weebpaint:background-visibility=\"hidden\">\n  <stack name=\"root\">\n    <layer name=\"点\" src=\"data/00000000-0000-4000-8000-000000000002.png\" x=\"3\" y=\"3\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000002\" weebpaint:active=\"true\" />\n    <layer name=\"底\" src=\"data/00000000-0000-4000-8000-000000000001.png\" x=\"0\" y=\"0\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000001\" />\n  </stack>\n</image>\n",
+   "stack": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.3\" w=\"4\" h=\"4\" xres=\"72\" yres=\"72\" xmlns:weebpaint=\"https://github.com/fangzhangmnm/weebpaint/ns\" weebpaint:format=\"4\" weebpaint:format-minor=\"0\" weebpaint:format-patch=\"0\" weebpaint:wrote-with=\"golden\" weebpaint:background-visibility=\"hidden\">\n  <stack name=\"root\">\n    <layer name=\"点\" src=\"data/00000000-0000-4000-8000-000000000002.png\" x=\"3\" y=\"3\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000002\" weebpaint:active=\"true\" />\n    <layer name=\"底\" src=\"data/00000000-0000-4000-8000-000000000001.png\" x=\"0\" y=\"0\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000001\" />\n  </stack>\n</image>\n",
    "entries": [
     "Thumbnails/thumbnail.png",
     "data/00000000-0000-4000-8000-000000000001.png",
@@ -24,7 +24,7 @@
    ]
   },
   "format/real/v2/plain.ora": {
-   "stack": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.3\" w=\"4\" h=\"4\" xres=\"72\" yres=\"72\" xmlns:weebpaint=\"https://github.com/fangzhangmnm/weebpaint/ns\" weebpaint:format=\"3\" weebpaint:format-minor=\"0\" weebpaint:format-patch=\"0\" weebpaint:wrote-with=\"golden\" weebpaint:background-visibility=\"hidden\">\n  <stack name=\"root\">\n    <layer name=\"点\" src=\"data/00000000-0000-4000-8000-000000000002.png\" x=\"3\" y=\"3\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000002\" weebpaint:active=\"true\" />\n    <layer name=\"底\" src=\"data/00000000-0000-4000-8000-000000000001.png\" x=\"0\" y=\"0\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000001\" />\n  </stack>\n</image>\n",
+   "stack": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.3\" w=\"4\" h=\"4\" xres=\"72\" yres=\"72\" xmlns:weebpaint=\"https://github.com/fangzhangmnm/weebpaint/ns\" weebpaint:format=\"4\" weebpaint:format-minor=\"0\" weebpaint:format-patch=\"0\" weebpaint:wrote-with=\"golden\" weebpaint:background-visibility=\"hidden\">\n  <stack name=\"root\">\n    <layer name=\"点\" src=\"data/00000000-0000-4000-8000-000000000002.png\" x=\"3\" y=\"3\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000002\" weebpaint:active=\"true\" />\n    <layer name=\"底\" src=\"data/00000000-0000-4000-8000-000000000001.png\" x=\"0\" y=\"0\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000001\" />\n  </stack>\n</image>\n",
    "entries": [
     "Thumbnails/thumbnail.png",
     "data/00000000-0000-4000-8000-000000000001.png",
@@ -35,7 +35,7 @@
    ]
   },
   "format/real/v2/references-live-timelapse.ora": {
-   "stack": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.3\" w=\"4\" h=\"4\" xres=\"72\" yres=\"72\" xmlns:weebpaint=\"https://github.com/fangzhangmnm/weebpaint/ns\" weebpaint:format=\"3\" weebpaint:format-minor=\"0\" weebpaint:format-patch=\"0\" weebpaint:wrote-with=\"golden\" weebpaint:background-visibility=\"hidden\">\n  <stack name=\"root\">\n    <layer name=\"点\" src=\"data/00000000-0000-4000-8000-000000000002.png\" x=\"3\" y=\"3\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000002\" weebpaint:active=\"true\" />\n    <layer name=\"底\" src=\"data/00000000-0000-4000-8000-000000000001.png\" x=\"0\" y=\"0\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000001\" />\n  </stack>\n</image>\n",
+   "stack": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.3\" w=\"4\" h=\"4\" xres=\"72\" yres=\"72\" xmlns:weebpaint=\"https://github.com/fangzhangmnm/weebpaint/ns\" weebpaint:format=\"4\" weebpaint:format-minor=\"0\" weebpaint:format-patch=\"0\" weebpaint:wrote-with=\"golden\" weebpaint:background-visibility=\"hidden\">\n  <stack name=\"root\">\n    <layer name=\"点\" src=\"data/00000000-0000-4000-8000-000000000002.png\" x=\"3\" y=\"3\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000002\" weebpaint:active=\"true\" />\n    <layer name=\"底\" src=\"data/00000000-0000-4000-8000-000000000001.png\" x=\"0\" y=\"0\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000001\" />\n  </stack>\n</image>\n",
    "entries": [
     "Thumbnails/thumbnail.png",
     "data/00000000-0000-4000-8000-000000000001.png",
@@ -46,7 +46,7 @@
    ]
   },
   "format/real/v3.0.0-desk1.1.0/plain.ora": {
-   "stack": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.3\" w=\"4\" h=\"4\" xres=\"72\" yres=\"72\" xmlns:weebpaint=\"https://github.com/fangzhangmnm/weebpaint/ns\" weebpaint:format=\"3\" weebpaint:format-minor=\"0\" weebpaint:format-patch=\"0\" weebpaint:wrote-with=\"golden\" weebpaint:background-visibility=\"hidden\">\n  <stack name=\"root\">\n    <layer name=\"点\" src=\"data/00000000-0000-4000-8000-000000000002.png\" x=\"3\" y=\"3\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000002\" weebpaint:active=\"true\" />\n    <layer name=\"底\" src=\"data/00000000-0000-4000-8000-000000000001.png\" x=\"0\" y=\"0\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000001\" />\n  </stack>\n</image>\n",
+   "stack": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.3\" w=\"4\" h=\"4\" xres=\"72\" yres=\"72\" xmlns:weebpaint=\"https://github.com/fangzhangmnm/weebpaint/ns\" weebpaint:format=\"4\" weebpaint:format-minor=\"0\" weebpaint:format-patch=\"0\" weebpaint:wrote-with=\"golden\" weebpaint:background-visibility=\"hidden\">\n  <stack name=\"root\">\n    <layer name=\"点\" src=\"data/00000000-0000-4000-8000-000000000002.png\" x=\"3\" y=\"3\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000002\" weebpaint:active=\"true\" />\n    <layer name=\"底\" src=\"data/00000000-0000-4000-8000-000000000001.png\" x=\"0\" y=\"0\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000001\" />\n  </stack>\n</image>\n",
    "entries": [
     "Thumbnails/thumbnail.png",
     "data/00000000-0000-4000-8000-000000000001.png",
@@ -57,7 +57,7 @@
    ]
   },
   "format/real/v3.0.0-desk1.1.0/references-live-timelapse.ora": {
-   "stack": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.3\" w=\"4\" h=\"4\" xres=\"72\" yres=\"72\" xmlns:weebpaint=\"https://github.com/fangzhangmnm/weebpaint/ns\" weebpaint:format=\"3\" weebpaint:format-minor=\"0\" weebpaint:format-patch=\"0\" weebpaint:wrote-with=\"golden\" weebpaint:background-visibility=\"hidden\">\n  <stack name=\"root\">\n    <layer name=\"点\" src=\"data/00000000-0000-4000-8000-000000000002.png\" x=\"3\" y=\"3\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000002\" weebpaint:active=\"true\" />\n    <layer name=\"底\" src=\"data/00000000-0000-4000-8000-000000000001.png\" x=\"0\" y=\"0\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000001\" />\n  </stack>\n</image>\n",
+   "stack": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.3\" w=\"4\" h=\"4\" xres=\"72\" yres=\"72\" xmlns:weebpaint=\"https://github.com/fangzhangmnm/weebpaint/ns\" weebpaint:format=\"4\" weebpaint:format-minor=\"0\" weebpaint:format-patch=\"0\" weebpaint:wrote-with=\"golden\" weebpaint:background-visibility=\"hidden\">\n  <stack name=\"root\">\n    <layer name=\"点\" src=\"data/00000000-0000-4000-8000-000000000002.png\" x=\"3\" y=\"3\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000002\" weebpaint:active=\"true\" />\n    <layer name=\"底\" src=\"data/00000000-0000-4000-8000-000000000001.png\" x=\"0\" y=\"0\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000001\" />\n  </stack>\n</image>\n",
    "entries": [
     "Thumbnails/thumbnail.png",
     "data/00000000-0000-4000-8000-000000000001.png",
@@ -68,7 +68,7 @@
    ]
   },
   "format/real/v3.0.0/plain.ora": {
-   "stack": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.3\" w=\"4\" h=\"4\" xres=\"72\" yres=\"72\" xmlns:weebpaint=\"https://github.com/fangzhangmnm/weebpaint/ns\" weebpaint:format=\"3\" weebpaint:format-minor=\"0\" weebpaint:format-patch=\"0\" weebpaint:wrote-with=\"golden\" weebpaint:background-visibility=\"hidden\">\n  <stack name=\"root\">\n    <layer name=\"点\" src=\"data/00000000-0000-4000-8000-000000000002.png\" x=\"3\" y=\"3\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000002\" weebpaint:active=\"true\" />\n    <layer name=\"底\" src=\"data/00000000-0000-4000-8000-000000000001.png\" x=\"0\" y=\"0\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000001\" />\n  </stack>\n</image>\n",
+   "stack": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.3\" w=\"4\" h=\"4\" xres=\"72\" yres=\"72\" xmlns:weebpaint=\"https://github.com/fangzhangmnm/weebpaint/ns\" weebpaint:format=\"4\" weebpaint:format-minor=\"0\" weebpaint:format-patch=\"0\" weebpaint:wrote-with=\"golden\" weebpaint:background-visibility=\"hidden\">\n  <stack name=\"root\">\n    <layer name=\"点\" src=\"data/00000000-0000-4000-8000-000000000002.png\" x=\"3\" y=\"3\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000002\" weebpaint:active=\"true\" />\n    <layer name=\"底\" src=\"data/00000000-0000-4000-8000-000000000001.png\" x=\"0\" y=\"0\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000001\" />\n  </stack>\n</image>\n",
    "entries": [
     "Thumbnails/thumbnail.png",
     "data/00000000-0000-4000-8000-000000000001.png",
@@ -79,7 +79,7 @@
    ]
   },
   "format/real/v3.0.0/references-live-timelapse.ora": {
-   "stack": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.3\" w=\"4\" h=\"4\" xres=\"72\" yres=\"72\" xmlns:weebpaint=\"https://github.com/fangzhangmnm/weebpaint/ns\" weebpaint:format=\"3\" weebpaint:format-minor=\"0\" weebpaint:format-patch=\"0\" weebpaint:wrote-with=\"golden\" weebpaint:background-visibility=\"hidden\">\n  <stack name=\"root\">\n    <layer name=\"点\" src=\"data/00000000-0000-4000-8000-000000000002.png\" x=\"3\" y=\"3\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000002\" weebpaint:active=\"true\" />\n    <layer name=\"底\" src=\"data/00000000-0000-4000-8000-000000000001.png\" x=\"0\" y=\"0\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000001\" />\n  </stack>\n</image>\n",
+   "stack": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.3\" w=\"4\" h=\"4\" xres=\"72\" yres=\"72\" xmlns:weebpaint=\"https://github.com/fangzhangmnm/weebpaint/ns\" weebpaint:format=\"4\" weebpaint:format-minor=\"0\" weebpaint:format-patch=\"0\" weebpaint:wrote-with=\"golden\" weebpaint:background-visibility=\"hidden\">\n  <stack name=\"root\">\n    <layer name=\"点\" src=\"data/00000000-0000-4000-8000-000000000002.png\" x=\"3\" y=\"3\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000002\" weebpaint:active=\"true\" />\n    <layer name=\"底\" src=\"data/00000000-0000-4000-8000-000000000001.png\" x=\"0\" y=\"0\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000001\" />\n  </stack>\n</image>\n",
    "entries": [
     "Thumbnails/thumbnail.png",
     "data/00000000-0000-4000-8000-000000000001.png",
@@ -90,7 +90,7 @@
    ]
   },
   "format/real/v3/plain.ora": {
-   "stack": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.3\" w=\"4\" h=\"4\" xres=\"72\" yres=\"72\" xmlns:weebpaint=\"https://github.com/fangzhangmnm/weebpaint/ns\" weebpaint:format=\"3\" weebpaint:format-minor=\"0\" weebpaint:format-patch=\"0\" weebpaint:wrote-with=\"golden\" weebpaint:background-visibility=\"hidden\">\n  <stack name=\"root\">\n    <layer name=\"点\" src=\"data/00000000-0000-4000-8000-000000000002.png\" x=\"3\" y=\"3\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000002\" weebpaint:active=\"true\" />\n    <layer name=\"底\" src=\"data/00000000-0000-4000-8000-000000000001.png\" x=\"0\" y=\"0\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000001\" />\n  </stack>\n</image>\n",
+   "stack": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.3\" w=\"4\" h=\"4\" xres=\"72\" yres=\"72\" xmlns:weebpaint=\"https://github.com/fangzhangmnm/weebpaint/ns\" weebpaint:format=\"4\" weebpaint:format-minor=\"0\" weebpaint:format-patch=\"0\" weebpaint:wrote-with=\"golden\" weebpaint:background-visibility=\"hidden\">\n  <stack name=\"root\">\n    <layer name=\"点\" src=\"data/00000000-0000-4000-8000-000000000002.png\" x=\"3\" y=\"3\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000002\" weebpaint:active=\"true\" />\n    <layer name=\"底\" src=\"data/00000000-0000-4000-8000-000000000001.png\" x=\"0\" y=\"0\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000001\" />\n  </stack>\n</image>\n",
    "entries": [
     "Thumbnails/thumbnail.png",
     "data/00000000-0000-4000-8000-000000000001.png",
@@ -101,7 +101,7 @@
    ]
   },
   "format/real/v3/references-live-timelapse.ora": {
-   "stack": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.3\" w=\"4\" h=\"4\" xres=\"72\" yres=\"72\" xmlns:weebpaint=\"https://github.com/fangzhangmnm/weebpaint/ns\" weebpaint:format=\"3\" weebpaint:format-minor=\"0\" weebpaint:format-patch=\"0\" weebpaint:wrote-with=\"golden\" weebpaint:background-visibility=\"hidden\">\n  <stack name=\"root\">\n    <layer name=\"点\" src=\"data/00000000-0000-4000-8000-000000000002.png\" x=\"3\" y=\"3\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000002\" weebpaint:active=\"true\" />\n    <layer name=\"底\" src=\"data/00000000-0000-4000-8000-000000000001.png\" x=\"0\" y=\"0\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000001\" />\n  </stack>\n</image>\n",
+   "stack": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.3\" w=\"4\" h=\"4\" xres=\"72\" yres=\"72\" xmlns:weebpaint=\"https://github.com/fangzhangmnm/weebpaint/ns\" weebpaint:format=\"4\" weebpaint:format-minor=\"0\" weebpaint:format-patch=\"0\" weebpaint:wrote-with=\"golden\" weebpaint:background-visibility=\"hidden\">\n  <stack name=\"root\">\n    <layer name=\"点\" src=\"data/00000000-0000-4000-8000-000000000002.png\" x=\"3\" y=\"3\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000002\" weebpaint:active=\"true\" />\n    <layer name=\"底\" src=\"data/00000000-0000-4000-8000-000000000001.png\" x=\"0\" y=\"0\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000001\" />\n  </stack>\n</image>\n",
    "entries": [
     "Thumbnails/thumbnail.png",
     "data/00000000-0000-4000-8000-000000000001.png",
@@ -112,7 +112,7 @@
    ]
   },
   "format/synthetic/future-app/newer-app-same-format.ora": {
-   "stack": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.3\" w=\"4\" h=\"4\" xres=\"72\" yres=\"72\" xmlns:weebpaint=\"https://github.com/fangzhangmnm/weebpaint/ns\" weebpaint:format=\"3\" weebpaint:format-minor=\"0\" weebpaint:format-patch=\"0\" weebpaint:wrote-with=\"golden\" weebpaint:background-visibility=\"hidden\">\n  <stack name=\"root\">\n    <layer name=\"点\" src=\"data/00000000-0000-4000-8000-000000000002.png\" x=\"3\" y=\"3\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000002\" weebpaint:active=\"true\" weebpaint:future-layer-flag=\"glow\" />\n    <layer name=\"底\" src=\"data/00000000-0000-4000-8000-000000000001.png\" x=\"0\" y=\"0\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000001\" />\n  </stack>\n</image>\n",
+   "stack": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.3\" w=\"4\" h=\"4\" xres=\"72\" yres=\"72\" xmlns:weebpaint=\"https://github.com/fangzhangmnm/weebpaint/ns\" weebpaint:format=\"4\" weebpaint:format-minor=\"0\" weebpaint:format-patch=\"0\" weebpaint:wrote-with=\"golden\" weebpaint:background-visibility=\"hidden\">\n  <stack name=\"root\">\n    <layer name=\"点\" src=\"data/00000000-0000-4000-8000-000000000002.png\" x=\"3\" y=\"3\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000002\" weebpaint:active=\"true\" weebpaint:future-layer-flag=\"glow\" />\n    <layer name=\"底\" src=\"data/00000000-0000-4000-8000-000000000001.png\" x=\"0\" y=\"0\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000001\" />\n  </stack>\n</image>\n",
    "entries": [
     "Thumbnails/thumbnail.png",
     "data/00000000-0000-4000-8000-000000000001.png",
@@ -123,18 +123,7 @@
    ]
   },
   "format/synthetic/future-major/desk-2.ora": {
-   "stack": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.3\" w=\"4\" h=\"4\" xres=\"72\" yres=\"72\" xmlns:weebpaint=\"https://github.com/fangzhangmnm/weebpaint/ns\" weebpaint:format=\"3\" weebpaint:format-minor=\"0\" weebpaint:format-patch=\"0\" weebpaint:wrote-with=\"golden\" weebpaint:background-visibility=\"hidden\">\n  <stack name=\"root\">\n    <layer name=\"点\" src=\"data/00000000-0000-4000-8000-000000000002.png\" x=\"3\" y=\"3\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000002\" weebpaint:active=\"true\" />\n    <layer name=\"底\" src=\"data/00000000-0000-4000-8000-000000000001.png\" x=\"0\" y=\"0\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000001\" />\n  </stack>\n</image>\n",
-   "entries": [
-    "Thumbnails/thumbnail.png",
-    "data/00000000-0000-4000-8000-000000000001.png",
-    "data/00000000-0000-4000-8000-000000000002.png",
-    "mergedimage.png",
-    "mimetype",
-    "stack.xml"
-   ]
-  },
-  "format/synthetic/future-major/ora-4.ora": {
-   "stack": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.3\" w=\"4\" h=\"4\" xres=\"72\" yres=\"72\" xmlns:weebpaint=\"https://github.com/fangzhangmnm/weebpaint/ns\" weebpaint:format=\"3\" weebpaint:format-minor=\"0\" weebpaint:format-patch=\"0\" weebpaint:wrote-with=\"golden\" weebpaint:background-visibility=\"hidden\">\n  <stack name=\"root\">\n    <layer name=\"点\" src=\"data/00000000-0000-4000-8000-000000000002.png\" x=\"3\" y=\"3\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000002\" weebpaint:active=\"true\" />\n    <layer name=\"底\" src=\"data/00000000-0000-4000-8000-000000000001.png\" x=\"0\" y=\"0\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000001\" />\n  </stack>\n</image>\n",
+   "stack": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.3\" w=\"4\" h=\"4\" xres=\"72\" yres=\"72\" xmlns:weebpaint=\"https://github.com/fangzhangmnm/weebpaint/ns\" weebpaint:format=\"4\" weebpaint:format-minor=\"0\" weebpaint:format-patch=\"0\" weebpaint:wrote-with=\"golden\" weebpaint:background-visibility=\"hidden\">\n  <stack name=\"root\">\n    <layer name=\"点\" src=\"data/00000000-0000-4000-8000-000000000002.png\" x=\"3\" y=\"3\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000002\" weebpaint:active=\"true\" />\n    <layer name=\"底\" src=\"data/00000000-0000-4000-8000-000000000001.png\" x=\"0\" y=\"0\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000001\" />\n  </stack>\n</image>\n",
    "entries": [
     "Thumbnails/thumbnail.png",
     "data/00000000-0000-4000-8000-000000000001.png",
@@ -145,7 +134,7 @@
    ]
   },
   "format/synthetic/future-major/references-2.ora": {
-   "stack": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.3\" w=\"4\" h=\"4\" xres=\"72\" yres=\"72\" xmlns:weebpaint=\"https://github.com/fangzhangmnm/weebpaint/ns\" weebpaint:format=\"3\" weebpaint:format-minor=\"0\" weebpaint:format-patch=\"0\" weebpaint:wrote-with=\"golden\" weebpaint:background-visibility=\"hidden\">\n  <stack name=\"root\">\n    <layer name=\"点\" src=\"data/00000000-0000-4000-8000-000000000002.png\" x=\"3\" y=\"3\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000002\" weebpaint:active=\"true\" />\n    <layer name=\"底\" src=\"data/00000000-0000-4000-8000-000000000001.png\" x=\"0\" y=\"0\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000001\" />\n  </stack>\n</image>\n",
+   "stack": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.3\" w=\"4\" h=\"4\" xres=\"72\" yres=\"72\" xmlns:weebpaint=\"https://github.com/fangzhangmnm/weebpaint/ns\" weebpaint:format=\"4\" weebpaint:format-minor=\"0\" weebpaint:format-patch=\"0\" weebpaint:wrote-with=\"golden\" weebpaint:background-visibility=\"hidden\">\n  <stack name=\"root\">\n    <layer name=\"点\" src=\"data/00000000-0000-4000-8000-000000000002.png\" x=\"3\" y=\"3\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000002\" weebpaint:active=\"true\" />\n    <layer name=\"底\" src=\"data/00000000-0000-4000-8000-000000000001.png\" x=\"0\" y=\"0\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000001\" />\n  </stack>\n</image>\n",
    "entries": [
     "Thumbnails/thumbnail.png",
     "data/00000000-0000-4000-8000-000000000001.png",
@@ -156,7 +145,7 @@
    ]
   },
   "format/synthetic/future-minor/all-parts.ora": {
-   "stack": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.3\" w=\"4\" h=\"4\" xres=\"72\" yres=\"72\" xmlns:weebpaint=\"https://github.com/fangzhangmnm/weebpaint/ns\" weebpaint:format=\"3\" weebpaint:format-minor=\"0\" weebpaint:format-patch=\"0\" weebpaint:wrote-with=\"golden\" weebpaint:background-visibility=\"hidden\">\n  <stack name=\"root\">\n    <layer name=\"点\" src=\"data/00000000-0000-4000-8000-000000000002.png\" x=\"3\" y=\"3\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000002\" weebpaint:active=\"true\" />\n    <layer name=\"底\" src=\"data/00000000-0000-4000-8000-000000000001.png\" x=\"0\" y=\"0\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000001\" />\n  </stack>\n</image>\n",
+   "stack": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.3\" w=\"4\" h=\"4\" xres=\"72\" yres=\"72\" xmlns:weebpaint=\"https://github.com/fangzhangmnm/weebpaint/ns\" weebpaint:format=\"4\" weebpaint:format-minor=\"0\" weebpaint:format-patch=\"0\" weebpaint:wrote-with=\"golden\" weebpaint:background-visibility=\"hidden\">\n  <stack name=\"root\">\n    <layer name=\"点\" src=\"data/00000000-0000-4000-8000-000000000002.png\" x=\"3\" y=\"3\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000002\" weebpaint:active=\"true\" />\n    <layer name=\"底\" src=\"data/00000000-0000-4000-8000-000000000001.png\" x=\"0\" y=\"0\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000001\" />\n  </stack>\n</image>\n",
    "entries": [
     "Thumbnails/thumbnail.png",
     "data/00000000-0000-4000-8000-000000000001.png",
@@ -167,7 +156,7 @@
    ]
   },
   "format/synthetic/v0/webpaint-dirs.ora": {
-   "stack": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.3\" w=\"4\" h=\"4\" xres=\"72\" yres=\"72\" xmlns:weebpaint=\"https://github.com/fangzhangmnm/weebpaint/ns\" weebpaint:format=\"3\" weebpaint:format-minor=\"0\" weebpaint:format-patch=\"0\" weebpaint:wrote-with=\"golden\" weebpaint:background-visibility=\"hidden\">\n  <stack name=\"root\">\n    <layer name=\"点\" src=\"data/00000000-0000-4000-8000-000000000002.png\" x=\"3\" y=\"3\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000002\" weebpaint:active=\"true\" />\n    <layer name=\"底\" src=\"data/00000000-0000-4000-8000-000000000001.png\" x=\"0\" y=\"0\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000001\" />\n  </stack>\n</image>\n",
+   "stack": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.3\" w=\"4\" h=\"4\" xres=\"72\" yres=\"72\" xmlns:weebpaint=\"https://github.com/fangzhangmnm/weebpaint/ns\" weebpaint:format=\"4\" weebpaint:format-minor=\"0\" weebpaint:format-patch=\"0\" weebpaint:wrote-with=\"golden\" weebpaint:background-visibility=\"hidden\">\n  <stack name=\"root\">\n    <layer name=\"点\" src=\"data/00000000-0000-4000-8000-000000000002.png\" x=\"3\" y=\"3\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000002\" weebpaint:active=\"true\" />\n    <layer name=\"底\" src=\"data/00000000-0000-4000-8000-000000000001.png\" x=\"0\" y=\"0\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000001\" />\n  </stack>\n</image>\n",
    "entries": [
     "Thumbnails/thumbnail.png",
     "data/00000000-0000-4000-8000-000000000001.png",
@@ -178,7 +167,63 @@
    ]
   },
   "format/synthetic/v1/weebpaint-nondot.ora": {
-   "stack": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.3\" w=\"4\" h=\"4\" xres=\"72\" yres=\"72\" xmlns:weebpaint=\"https://github.com/fangzhangmnm/weebpaint/ns\" weebpaint:format=\"3\" weebpaint:format-minor=\"0\" weebpaint:format-patch=\"0\" weebpaint:wrote-with=\"golden\" weebpaint:background-visibility=\"hidden\">\n  <stack name=\"root\">\n    <layer name=\"点\" src=\"data/00000000-0000-4000-8000-000000000002.png\" x=\"3\" y=\"3\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000002\" weebpaint:active=\"true\" />\n    <layer name=\"底\" src=\"data/00000000-0000-4000-8000-000000000001.png\" x=\"0\" y=\"0\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000001\" />\n  </stack>\n</image>\n",
+   "stack": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.3\" w=\"4\" h=\"4\" xres=\"72\" yres=\"72\" xmlns:weebpaint=\"https://github.com/fangzhangmnm/weebpaint/ns\" weebpaint:format=\"4\" weebpaint:format-minor=\"0\" weebpaint:format-patch=\"0\" weebpaint:wrote-with=\"golden\" weebpaint:background-visibility=\"hidden\">\n  <stack name=\"root\">\n    <layer name=\"点\" src=\"data/00000000-0000-4000-8000-000000000002.png\" x=\"3\" y=\"3\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000002\" weebpaint:active=\"true\" />\n    <layer name=\"底\" src=\"data/00000000-0000-4000-8000-000000000001.png\" x=\"0\" y=\"0\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000001\" />\n  </stack>\n</image>\n",
+   "entries": [
+    "Thumbnails/thumbnail.png",
+    "data/00000000-0000-4000-8000-000000000001.png",
+    "data/00000000-0000-4000-8000-000000000002.png",
+    "mergedimage.png",
+    "mimetype",
+    "stack.xml"
+   ]
+  },
+  "format/real/v4.0.0/plain.ora": {
+   "stack": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.3\" w=\"4\" h=\"4\" xmlns:weebpaint=\"https://github.com/fangzhangmnm/weebpaint/ns\" weebpaint:format=\"4\" weebpaint:format-minor=\"0\" weebpaint:format-patch=\"0\" weebpaint:wrote-with=\"golden\" weebpaint:background-color=\"#ffffff\" weebpaint:background-visibility=\"visible\">\n  <stack name=\"root\">\n    <layer name=\"点\" src=\"data/00000000-0000-4000-8000-000000000002.png\" x=\"3\" y=\"3\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000002\" weebpaint:active=\"true\" />\n    <layer name=\"底\" src=\"data/00000000-0000-4000-8000-000000000001.png\" x=\"0\" y=\"0\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000001\" />\n  </stack>\n</image>\n",
+   "entries": [
+    "Thumbnails/thumbnail.png",
+    "data/00000000-0000-4000-8000-000000000001.png",
+    "data/00000000-0000-4000-8000-000000000002.png",
+    "mergedimage.png",
+    "mimetype",
+    "stack.xml"
+   ]
+  },
+  "format/real/v4.0.0/references-live-timelapse.ora": {
+   "stack": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.3\" w=\"4\" h=\"4\" xmlns:weebpaint=\"https://github.com/fangzhangmnm/weebpaint/ns\" weebpaint:format=\"4\" weebpaint:format-minor=\"0\" weebpaint:format-patch=\"0\" weebpaint:wrote-with=\"golden\" weebpaint:background-color=\"#336699\" weebpaint:background-visibility=\"hidden\">\n  <stack name=\"root\">\n    <layer name=\"点\" src=\"data/00000000-0000-4000-8000-000000000002.png\" x=\"3\" y=\"3\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000002\" weebpaint:active=\"true\" />\n    <layer name=\"底\" src=\"data/00000000-0000-4000-8000-000000000001.png\" x=\"0\" y=\"0\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000001\" />\n  </stack>\n</image>\n",
+   "entries": [
+    "Thumbnails/thumbnail.png",
+    "data/00000000-0000-4000-8000-000000000001.png",
+    "data/00000000-0000-4000-8000-000000000002.png",
+    "mergedimage.png",
+    "mimetype",
+    "stack.xml"
+   ]
+  },
+  "format/real/v4.0.0/carried.ora": {
+   "stack": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.3\" w=\"4\" h=\"4\" xmlns:weebpaint=\"https://github.com/fangzhangmnm/weebpaint/ns\" weebpaint:format=\"4\" weebpaint:format-minor=\"0\" weebpaint:format-patch=\"0\" weebpaint:wrote-with=\"golden\" weebpaint:background-color=\"#ffffff\" weebpaint:background-visibility=\"visible\">\n  <stack name=\"root\">\n    <weebpaint:future-layer name=\"以后的图层\" kind=\"glow\"><weebpaint:inner n=\"1\">t</weebpaint:inner></weebpaint:future-layer>\n    <layer name=\"文字\" src=\"data/text.svg\" x=\"1\" y=\"1\" opacity=\"0.5000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000003\"/>\n    <layer name=\"点\" src=\"data/00000000-0000-4000-8000-000000000002.png\" x=\"3\" y=\"3\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000002\" weebpaint:active=\"true\" weebpaint:future-layer-flag=\"glow\" />\n    <layer name=\"底\" src=\"data/00000000-0000-4000-8000-000000000001.png\" x=\"0\" y=\"0\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000001\" />\n  </stack>\n</image>\n",
+   "entries": [
+    "Thumbnails/thumbnail.png",
+    "data/00000000-0000-4000-8000-000000000001.png",
+    "data/00000000-0000-4000-8000-000000000002.png",
+    "data/text.svg",
+    "mergedimage.png",
+    "mimetype",
+    "stack.xml"
+   ]
+  },
+  "format/synthetic/future-major/ora-5.ora": {
+   "stack": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.3\" w=\"4\" h=\"4\" xmlns:weebpaint=\"https://github.com/fangzhangmnm/weebpaint/ns\" weebpaint:format=\"4\" weebpaint:format-minor=\"0\" weebpaint:format-patch=\"0\" weebpaint:wrote-with=\"golden\" weebpaint:background-visibility=\"hidden\">\n  <stack name=\"root\">\n    <layer name=\"点\" src=\"data/00000000-0000-4000-8000-000000000002.png\" x=\"3\" y=\"3\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000002\" weebpaint:active=\"true\" />\n    <layer name=\"底\" src=\"data/00000000-0000-4000-8000-000000000001.png\" x=\"0\" y=\"0\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000001\" />\n  </stack>\n</image>\n",
+   "entries": [
+    "Thumbnails/thumbnail.png",
+    "data/00000000-0000-4000-8000-000000000001.png",
+    "data/00000000-0000-4000-8000-000000000002.png",
+    "mergedimage.png",
+    "mimetype",
+    "stack.xml"
+   ]
+  },
+  "format/synthetic/future-minor/all-parts-ora4.ora": {
+   "stack": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<image version=\"0.0.3\" w=\"4\" h=\"4\" xmlns:weebpaint=\"https://github.com/fangzhangmnm/weebpaint/ns\" weebpaint:format=\"4\" weebpaint:format-minor=\"0\" weebpaint:format-patch=\"0\" weebpaint:wrote-with=\"golden\" weebpaint:background-visibility=\"hidden\">\n  <stack name=\"root\">\n    <layer name=\"点\" src=\"data/00000000-0000-4000-8000-000000000002.png\" x=\"3\" y=\"3\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000002\" weebpaint:active=\"true\" />\n    <layer name=\"底\" src=\"data/00000000-0000-4000-8000-000000000001.png\" x=\"0\" y=\"0\" opacity=\"1.0000\" visibility=\"visible\" composite-op=\"svg:src-over\" weebpaint:guid=\"00000000-0000-4000-8000-000000000001\" />\n  </stack>\n</image>\n",
    "entries": [
     "Thumbnails/thumbnail.png",
     "data/00000000-0000-4000-8000-000000000001.png",

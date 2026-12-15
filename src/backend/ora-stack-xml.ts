@@ -220,7 +220,8 @@ export function knownOraCompositeOp(op: string): boolean { return Object.prototy
 // 2026-10-21 起三级拍子（家族格式版本纪律，F-69）：weebpaint:format 照旧是 major（老读者只认它），另加 weebpaint:format-minor /
 //   weebpaint:format-patch（缺 = 0）。SSoT = backend/format/migrate.ts FORMAT.ora；判决（major 新 → 整张只读、minor 新 → 提示一次）在 session-state。
 //   2026-12-15（ORA 4 工单第 1 刀）：嵌在 stack.xml 里的未知属性 / 子元素带着了（见文件头；test/format-stack-xml-unknown.test.mjs）。
-//   号还是 3，「同 major 内不准往这里加新东西」和 session-state「较新 app 写的画 → 覆盖前确认」要到第 5 刀翻到 4.0.0 时才改。
+//   4 = ORA 4 工单（2026-12-15；user 12-14 批 major 3 → 4）：stack.xml 带着（不认识的属性、子元素、读不了的图层）、节点的 GUID、文件一级的背景、
+//       `.weebpaint/` 一家一个文件夹。从 4 起往 stack.xml 加属性、加子元素 = minor；「较新 app 写的画 → 覆盖前确认」那一层退役。
 export const ORA_FORMAT_VERSION = FORMAT.ora.major;
 
 // ---- 写：doc 树 → stack.xml 字符串 ----

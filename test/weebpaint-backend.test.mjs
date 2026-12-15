@@ -100,7 +100,7 @@ describe("weebpaint-backend · encode↔open 逐字节 round-trip（无 GL）", 
     b1.dispose(); b2.dispose();
   }));
 
-  it("encodeOra sidecar 透传：editorSidecar → .weebpaint/editor-state.json → open 解回", async () => {
+  it("encodeOra sidecar 透传：editorSidecar → .weebpaint/workbench/editor-state.json → open 解回", async () => {
     const b1 = WeebPaintBackend.blank({ width: 16, height: 16 }, INJ);
     const bytes = await b1.encodeOra({ whenNoMergedImage: "write-transparent-placeholder", editorSidecar: { toolDials: { brush: 42 }, shellVer: "t1" } });
     const { backend: b2, sidecar } = await WeebPaintBackend.open(bytes, INJ);

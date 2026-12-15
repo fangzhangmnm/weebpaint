@@ -263,7 +263,7 @@ describe("整份 .ora · 读不了的图层只拒读这一层；没人认领的 
 
   it("没人认领的 entry 交回去时撞上写端自己写的名字 = 抛", async () => {
     const doc = paintingDataToEncodeDoc({ width: 4, height: 4, activeId: 1, nodes: [leaf(1, "a")] });
-    for (const path of ["stack.xml", "mimetype", "Thumbnails/thumbnail.png", ".weebpaint/editor-state.json", ".weebpaint/references/r0.png"]) {
+    for (const path of ["stack.xml", "mimetype", "Thumbnails/thumbnail.png", ".weebpaint/workbench/editor-state.json", ".weebpaint/timelapse/timelapse.json", ".weebpaint/references/r0.png"]) {
       let threw = false;
       try { await encodeDocToOra(doc, { whenNoMergedImage: "write-transparent-placeholder", wroteWith: "t", extraEntries: new Map([[path, BIN]]) }); } catch { threw = true; }
       assert(threw, path);

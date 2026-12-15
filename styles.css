@@ -1406,10 +1406,6 @@ input[type="range"].color-ramp::-moz-range-thumb {
  * 否则它按内容撑高、.gallery-grid 的 flex:1/overflow-y 失效，图多了就溢出裁切、滚不动。
  */
 
-/* 文档版本警告：身体一圈细红边 + 顶栏染色，提示用户当前 doc 来自更新版本 */
-body[data-doc-newer="1"] .top-bar { border-color: #dc2626; box-shadow: 0 0 0 2px rgba(220, 38, 38, .25), var(--shadow); }
-body[data-doc-newer="1"] #statusLabel { color: #dc2626; font-weight: 600; }
-
 /* Brush rack sheet（v83，v102 改 CSS grid 布局）—— 底部弹出
    v100/101 用 flex column + min-height: 0 hack 在 iPad PWA 上和 max-height 打架
    改 CSS grid auto/auto/1fr 后 grid 区天然 1fr 不受 head 增删按钮影响 */

@@ -1,6 +1,6 @@
 // 版本 SSoT。bump 这里（src/version.ts）→ 跑 bash scripts/build.sh → index.html 自动指向新 hash。
 // 约定（0.4 起）：vMAJOR.MINOR.PATCH-YYYY-MM-DD。AI bump patch；major/minor 需人类 consent。
-//   旧制 vN-YYYY-MM-DD（≤v438）统一视为 0.3 纪元（v438 ≡ v0.3.438，见 ora.ts parseAppVersion）。
+//   旧制 vN-YYYY-MM-DD（≤v438）统一视为 0.3 纪元（v438 ≡ v0.3.438）。
 //   （v315 起 .js→.ts：deploy 的版本 sed 目标改为 src/version.ts。esbuild inline 行为不变。）
 //
 // v121 起改 ES module 导出：bundle 后 esbuild 把字面值 inline 进 weebpaint-<hash>.mjs。

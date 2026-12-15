@@ -12,7 +12,7 @@ installDomParserShim();
 const { encodeDocToOra, decodeOraToPainting, paintingDataToEncodeDoc } = await import("../src/backend/ora.ts");
 const { ORA_FORMAT_VERSION } = await import("../src/backend/ora-stack-xml.ts");
 const { zipUnpack } = await import("../src/backend/zip.ts");
-const { REFERENCES_DIR, REFERENCES_MANIFEST } = await import("../src/backend/format/layout.ts");
+const { REFERENCES_DIR, REFERENCES_MANIFEST, DESK_PATH, TIMELAPSE_MP4_PATH, TIMELAPSE_JSON_PATH } = await import("../src/backend/format/layout.ts");
 const { desk } = await import("../src/workbench-state.ts");
 const { createDeck, decodeDeck, encodeDeck, mimeForName } = await import("@internal/reference-window/deck");
 const { FORMAT, judge, FormatTooNewError } = await import("../src/backend/format/migrate.ts");
@@ -52,12 +52,12 @@ async function semantics(dec, deck) {
 // 像素文件照图层的 GUID 起名（ORA 4 工单第 3 刀）：这些样本是老画，GUID 是读的时候发的，所以名单照读出来的 dec 拼。
 const CURRENT_LAYOUT = (dec, withRefs, withTimelapse) => [
   "mimetype", "stack.xml", "mergedimage.png", ...dec.data.nodes.map((n) => `data/${n.guid}.png`),
-  ...(withTimelapse ? [".weebpaint/timelapse.mp4", ".weebpaint/timelapse.json"] : []),
-  ...withRefs, ".weebpaint/editor-state.json", "Thumbnails/thumbnail.png",
+  ...(withTimelapse ? [TIMELAPSE_MP4_PATH, TIMELAPSE_JSON_PATH] : []),
+  ...withRefs, DESK_PATH, "Thumbnails/thumbnail.png",
 ];
 
 describe("冻结样本 · real/v2（v0.14.20 写入器真写的 format 2）", () => {
-  it("references-live-timelapse：清单从 desk 搬成 manifest.json；三张卡、像素、录像、desk 全对；往返语义一致且写成 format 3 布局", async () => {
+  it("references-live-timelapse：清单从 desk 搬成 manifest.json；三张卡、像素、录像、desk 全对；往返语义一致且写成当前布局", async () => {
     const dec = await decodeOraToPainting(load("real/v2/references-live-timelapse.ora"));
     eq(dec._formatVersion, 2);
     assert(dec._layoutMigrated.includes(`editor-state.json#refPanels → ${REFERENCES_MANIFEST}`), dec._layoutMigrated.join("; "));
@@ -79,7 +79,7 @@ describe("冻结样本 · real/v2（v0.14.20 写入器真写的 format 2）", ()
     eq(await semantics(dec2, await readDeck(dec2)), before, "往返语义逐字段一致");
     eq(Object.keys(await zipUnpack(out)).join("|"), CURRENT_LAYOUT(dec, [REFERENCES_MANIFEST, `${REFERENCES_DIR}/r0.jpg`, `${REFERENCES_DIR}/r2.png`], true).join("|"));
     const m = JSON.parse(new TextDecoder().decode((await zipUnpack(out))[REFERENCES_MANIFEST]));
-    eq(m.version, 1, "写出的清单带版本戳"); eq(JSON.parse(new TextDecoder().decode((await zipUnpack(out))[".weebpaint/editor-state.json"])).version, 1, "写出的 desk 带版本戳");
+    eq(m.version, 1, "写出的清单带版本戳"); eq(JSON.parse(new TextDecoder().decode((await zipUnpack(out))[DESK_PATH])).version, 1, "写出的 desk 带版本戳");
   });
   it("plain：没有参考没有录像的画，往返一致", async () => {
     const dec = await decodeOraToPainting(load("real/v2/plain.ora"));
@@ -92,10 +92,13 @@ describe("冻结样本 · real/v2（v0.14.20 写入器真写的 format 2）", ()
   });
 });
 
+// format 3 → 4：`.weebpaint/` 下三个文件搬进各自的文件夹（layout.ts ⑤）。只改路径；3 的样本读的时候正好是这几条。
+const MOVES_3_TO_4 = { desk: ".weebpaint/editor-state.json → " + DESK_PATH, mp4: ".weebpaint/timelapse.mp4 → " + TIMELAPSE_MP4_PATH, json: ".weebpaint/timelapse.json → " + TIMELAPSE_JSON_PATH };
+
 describe("冻结样本 · real/v3（v0.14.44 写入器真写的 format 3；tools/freeze-format-sample.mjs，2026-10-21 Opus 5.5 冻）", () => {
-  it("references-live-timelapse：不用归一化；三张卡、像素、录像、desk 全对；往返语义一致、布局不变", async () => {
+  it("references-live-timelapse：只有 .weebpaint/ 下三个文件搬进各自的文件夹；三张卡、像素、录像、desk 全对；往返语义一致、写成当前布局", async () => {
     const dec = await decodeOraToPainting(load("real/v3/references-live-timelapse.ora"));
-    eq(dec._formatVersion, 3); eq(dec._layoutMigrated.length, 0, "format 3 就是当前布局");
+    eq(dec._formatVersion, 3); eq(dec._layoutMigrated.join("; "), [MOVES_3_TO_4.desk, MOVES_3_TO_4.mp4, MOVES_3_TO_4.json].join("; "), "format 3 → 4 只有这三条搬动");
     const deck = await readDeck(dec);
     eq(deck.size, 3); eq(deck.index, 2);
     const cards = await cardSummary(deck);
@@ -123,10 +126,10 @@ describe("冻结样本 · real/v3（v0.14.44 写入器真写的 format 3；tools
 });
 
 describe("冻结样本 · real/v3.0.0（v0.14.46 写入器真写的三级拍子：stack.xml / desk / 录像都带 minor / patch；2026-10-21 Opus 5.5 冻）", () => {
-  it("references-live-timelapse：拍子 3.0.0 / 1.0.0 / 1.0.0、判 same；往返语义一致、布局不变", async () => {
+  it("references-live-timelapse：拍子 3.0.0 / 1.0.0 / 1.0.0、ora 判 older；往返语义一致、写成当前布局", async () => {
     const dec = await decodeOraToPainting(load("real/v3.0.0/references-live-timelapse.ora"));
-    eq(JSON.stringify(dec._formatStamp), JSON.stringify({ major: 3, minor: 0, patch: 0 })); eq(judge("ora", dec._formatStamp), "same");
-    eq(dec._layoutMigrated.length, 0); eq(dec._extraEntries.size, 0, "本版写的文件没有未知 entry");
+    eq(JSON.stringify(dec._formatStamp), JSON.stringify({ major: 3, minor: 0, patch: 0 })); eq(judge("ora", dec._formatStamp), "older");
+    eq(dec._layoutMigrated.length, 3); eq(dec._extraEntries.size, 0, "3 的写入器写的文件没有没人认领的 entry");
     eq(dec._editorState.version, 1); eq(dec._editorState.minor, 0); eq(dec._editorState.patch, 0);
     const tj = JSON.parse(dec._timelapseJson); eq(tj.v, 1); eq(tj.minor, 0); eq(tj.patch, 0);
     const deck = await readDeck(dec);
@@ -173,14 +176,11 @@ describe("冻结样本 · real/v1（format 1 最后一版写入器 bfb9f08 = v0.
   });
 });
 
-describe("冻结样本 · 拍子全是本版、只有 wrote-with 更新的画：stack.xml 图层上的未知属性存一次还在（2026-12-15 ORA 4 工单第 1 刀；之前钉的是「丢」= 第二层的理由，第二层到第 5 刀才退役）", () => {
-  it("future-app/newer-app-same-format：拍子判 same（第一层放行）；parseAppVersion 判写入 app 更新（第二层要确认）；重写后 future-layer-flag 还在", async () => {
-    const { parseAppVersion } = await import("../src/backend/ora.ts");
-    const { WEEBPAINT_VERSION } = await import("../src/version.ts");
+describe("冻结样本 · 只有 wrote-with 更新的画（3 那一代的样本）：stack.xml 图层上的未知属性存一次还在（ORA 4 工单第 1 刀）；wrote-with 只当记录，不拿它判（第 5 刀，「较新 app 写的画 → 覆盖前确认」那一层退役）", () => {
+  it("future-app/newer-app-same-format：wrote-with 读得出来；重写后 future-layer-flag 还在", async () => {
     const raw = load("synthetic/future-app/newer-app-same-format.ora");
     const dec = await decodeOraToPainting(raw);
-    eq(judge("ora", dec._formatStamp), "same"); eq(dec._wroteWith, "v9.9.9-future");
-    assert(parseAppVersion(dec._wroteWith) > parseAppVersion(WEEBPAINT_VERSION), "写入 app 比本版新");
+    eq(judge("ora", dec._formatStamp), "older"); eq(dec._wroteWith, "v9.9.9-future");
     const xmlOf = async (blob) => new TextDecoder().decode((await zipUnpack(blob))["stack.xml"]);
     assert((await xmlOf(raw)).includes("future-layer-flag"), "样本里确实有");
     const out = await rewrite(dec, await readDeck(dec));
@@ -194,6 +194,56 @@ describe("冻结样本 · 拍子全是本版、只有 wrote-with 更新的画：
     const saved = await encodeDocToOra(paintingDataToEncodeDoc(dec.data), { whenNoMergedImage: "write-transparent-placeholder", wroteWith: "v-test", desk: {}, referenceFiles: dec._referenceFiles });   // 壳层 collectReferenceFilesForSave 带着的就是 _referenceFiles
     const b = await zipUnpack(saved);
     eq(joined(b[REFERENCES_MANIFEST]), joined(dec._referenceFiles.get(REFERENCES_MANIFEST)));
+  });
+});
+
+describe("冻结样本 · real/v4.0.0（ORA 4 工单第 5 刀，2026-12-15 Fable 5.2 冻：GUID、背景、.weebpaint/ 一家一个文件夹、带着的东西）", () => {
+  const G1 = "00000000-0000-4000-8000-000000000001", G2 = "00000000-0000-4000-8000-000000000002", G3 = "00000000-0000-4000-8000-000000000003";
+  const xmlOf = async (blob) => new TextDecoder().decode((await zipUnpack(blob))["stack.xml"]);
+  it("references-live-timelapse：拍子 4.0.0、判 same、零搬动；GUID 和背景读得出来；往返语义一致、目录和文件里的一样", async () => {
+    const raw = load("real/v4.0.0/references-live-timelapse.ora");
+    const dec = await decodeOraToPainting(raw);
+    eq(JSON.stringify(dec._formatStamp), JSON.stringify({ major: 4, minor: 0, patch: 0 })); eq(JSON.stringify(dec._formatStamp), JSON.stringify(FORMAT.ora)); eq(judge("ora", dec._formatStamp), "same");
+    eq(dec._layoutMigrated.length, 0, "4 就是当前布局"); eq(dec._extraEntries.size, 0); eq(dec._guidsIssued.missing, 0); eq(dec._guidsIssued.duplicate, 0);
+    eq(dec.data.nodes.map((n) => n.guid).join("|"), `${G1}|${G2}`);
+    eq(JSON.stringify(dec.data.background), JSON.stringify({ color: "#336699", visible: false }));
+    eq(joined(dec._timelapseMp4), MP4_STUB); eq(JSON.parse(dec._timelapseJson).v, 1);
+    const deck = await readDeck(dec);
+    eq(deck.size, 3); eq(deck.index, 2);
+    const before = await semantics(dec, deck);
+    const out = await rewrite(dec, deck);
+    const dec2 = await decodeOraToPainting(out);
+    eq(await semantics(dec2, await readDeck(dec2)), before, "往返语义逐字段一致");
+    eq(JSON.stringify(dec2.data.background), JSON.stringify(dec.data.background));
+    eq(Object.keys(await zipUnpack(out)).join("|"), Object.keys(await zipUnpack(raw)).join("|"), "目录不变");
+    eq(Object.keys(await zipUnpack(raw)).join("|"), CURRENT_LAYOUT(dec, [REFERENCES_MANIFEST, `${REFERENCES_DIR}/r0.jpg`, `${REFERENCES_DIR}/r2.png`], true).join("|"));
+  });
+  it("plain：背景白色、显示；desk 非默认值；往返一致", async () => {
+    const dec = await decodeOraToPainting(load("real/v4.0.0/plain.ora"));
+    eq(JSON.stringify(dec.data.background), JSON.stringify({ color: "#ffffff", visible: true }));
+    eq(dec._editorState.export.format, "jpg"); eq(dec._editorState.exportUpscale, 4);
+    const deck = await readDeck(dec);
+    const dec2 = await decodeOraToPainting(await rewrite(dec, deck));
+    eq(await semantics(dec2, await readDeck(dec2)), await semantics(dec, deck));
+    eq(JSON.stringify(dec2.data.background), JSON.stringify(dec.data.background));
+  });
+  it("carried：两个读不了的节点、图层上不认识的属性、一个没人认领的 entry —— 读 → 写，stack.xml 除了 wrote-with 一个字不变，带着的文件逐字节一样，缩略图还是最后一个", async () => {
+    const raw = load("real/v4.0.0/carried.ora");
+    const dec = await decodeOraToPainting(raw);
+    eq(judge("ora", dec._formatStamp), "same"); eq(dec._layoutMigrated.length, 0);
+    eq(dec._unreadableNodes.map((n) => n.why).sort().join("|"), "layer-source-not-png|unknown-element");
+    eq([...dec._extraEntries.keys()].join("|"), "extra/unknown.bin");
+    eq(dec.data.nodes.filter((n) => !("unreadable" in n)).map((n) => n.guid).join("|"), `${G1}|${G2}`);
+    assert(dec.data.nodes.some((n) => "unreadable" in n && n.guid === G3), "src 不是 PNG 的图层的 GUID 照文件里的");
+    desk.reset(); desk.Unserialize(dec._editorState);
+    const out = await encodeDocToOra(paintingDataToEncodeDoc(dec.data), { whenNoMergedImage: "write-transparent-placeholder", wroteWith: "v-test", desk: desk.Serialize(), extraEntries: dec._extraEntries });
+    desk.reset();
+    const a = await zipUnpack(raw), b = await zipUnpack(out);
+    const noWriter = (x) => x.replace(/weebpaint:wrote-with="[^"]*"/, "");
+    eq(noWriter(await xmlOf(out)), noWriter(await xmlOf(raw)), "stack.xml");
+    assert((await xmlOf(out)).includes('weebpaint:future-layer-flag="glow"') && (await xmlOf(out)).includes("<weebpaint:future-layer "));
+    eq(Object.keys(b).join("|"), Object.keys(a).join("|"), "目录不变"); eq(Object.keys(b).at(-1), "Thumbnails/thumbnail.png");
+    for (const p of ["data/text.svg", "extra/unknown.bin", `data/${G1}.png`, `data/${G2}.png`]) eq(joined(b[p]), joined(a[p]), p);
   });
 });
 
@@ -281,8 +331,8 @@ describe("冻结样本 · 未来版本写的（家族格式版本纪律 F-69 护
   const entry = async (blob, p) => (await zipUnpack(blob))[p];
 
   it("minor 更新的每一部分：打开 → 改一笔 → 存 → 再读，未知键 / 未知 entry 都还在，拍子写成本版的", async () => {
-    const dec = await decodeOraToPainting(load("synthetic/future-minor/all-parts.ora"));
-    eq(judge("ora", dec._formatStamp), "newer-minor");
+    const dec = await decodeOraToPainting(load("synthetic/future-minor/all-parts-ora4.ora"));
+    eq(judge("ora", dec._formatStamp), "newer-minor"); eq(dec._layoutMigrated.length, 0);
     eq([...dec._extraEntries.keys()].join("|"), ".weebpaint/future-notes.json");
     // 打开（壳层同款）
     desk.reset();
@@ -293,7 +343,7 @@ describe("冻结样本 · 未来版本写的（家族格式版本纪律 F-69 护
     eq(decoded.verdict, "newer-minor");
     const deck = createDeck(); deck.restore(decoded);
     // 改一笔：底层 (3,0) 涂成绿
-    const base = dec.data.nodes.find((n) => n.id === 1);
+    const base = dec.data.nodes.find((n) => n.name === "底");
     const w = base.pixels.rect.w, i = (0 * w + 3) * 4;
     base.pixels.bytes.set([0, 255, 0, 255], i);
     // 存
@@ -313,35 +363,50 @@ describe("冻结样本 · 未来版本写的（家族格式版本纪律 F-69 护
     eq(dec8(back._extraEntries.get(".weebpaint/future-notes.json")), JSON.stringify({ hello: "from a newer WeebPaint" }), "未知 entry 原样");
     const names = Object.keys(await zipUnpack(saved));
     eq(names[names.length - 1], "Thumbnails/thumbnail.png", "缩略图仍垫尾");
-    const b2 = back.data.nodes.find((n) => n.id === 1);
+    const b2 = back.data.nodes.find((n) => n.name === "底");
     eq(Array.from(b2.pixels.bytes.slice((0 * b2.pixels.rect.w + 3) * 4, (0 * b2.pixels.rect.w + 3) * 4 + 4)).join(","), "0,255,0,255", "那一笔在");
   });
 
-  it("整张 ora 的 major 更新：判 too-new；无头 backend.open 拒开（抛 FormatTooNewError）", async () => {
-    const bytes = new Uint8Array(readFileSync(new URL("synthetic/future-major/ora-4.ora", FIX)));
+  it("3 那一代的 minor 更新样本（ora 3.1.0，老路径）：ora 判 older；desk / 录像 / 参考的 minor 更新照旧；存出来是新路径，未知键和没人认领的 entry 都在", async () => {
+    const bytes = new Uint8Array(readFileSync(new URL("synthetic/future-minor/all-parts.ora", FIX)));
     const dec = await decodeOraToPainting(new Blob([bytes]));
-    eq(judge("ora", dec._formatStamp), "too-new"); eq(dec._formatStamp.major, 4);
+    eq(judge("ora", dec._formatStamp), "older"); eq(dec._formatStamp.major, 3);
+    eq(dec._layoutMigrated.join("; "), [MOVES_3_TO_4.desk, MOVES_3_TO_4.json].join("; "));
+    desk.reset(); eq(desk.Unserialize(dec._editorState).verdict, "newer-minor"); desk.reset();
+    const { backend, sidecar } = await WeebPaintBackend.open(bytes, { appVersion: "v-test" });
+    const out = await backend.encodeOra({ whenNoMergedImage: "write-transparent-placeholder", editorSidecar: sidecar.editorStateBytes, referenceFiles: sidecar.referenceFiles, timelapse: sidecar.timelapse, extraEntries: sidecar.extraEntries });
+    const a = await zipUnpack(new Blob([bytes])), b = await zipUnpack(new Blob([out]));
+    eq(joined(b[DESK_PATH]), joined(a[".weebpaint/editor-state.json"])); eq(joined(b[TIMELAPSE_JSON_PATH]), joined(a[".weebpaint/timelapse.json"]));
+    eq(joined(b[".weebpaint/future-notes.json"]), joined(a[".weebpaint/future-notes.json"]));
+    assert(!(".weebpaint/editor-state.json" in b) && !(".weebpaint/timelapse.json" in b), "老路径不再写");
+    backend.dispose();
+  });
+
+  it("整张 ora 的 major 更新：判 too-new；无头 backend.open 拒开（抛 FormatTooNewError）", async () => {
+    const bytes = new Uint8Array(readFileSync(new URL("synthetic/future-major/ora-5.ora", FIX)));
+    const dec = await decodeOraToPainting(new Blob([bytes]));
+    eq(judge("ora", dec._formatStamp), "too-new"); eq(dec._formatStamp.major, 5);
     let err = null;
     try { await WeebPaintBackend.open(bytes, { appVersion: "v-test" }); } catch (e) { err = e; }
     assert(err instanceof FormatTooNewError, String(err)); eq(err.component, "ora");
   });
 
-  it("只有 desk 的 major 更新：desk 抛；保存递原字节 → 写回的 editor-state.json 与文件逐字节相同", async () => {
+  it("只有 desk 的 major 更新：desk 抛；保存递原字节 → 写回的 desk（新路径）与文件里的逐字节相同", async () => {
     const dec = await decodeOraToPainting(load("synthetic/future-major/desk-2.ora"));
-    eq(judge("ora", dec._formatStamp), "same");
+    eq(judge("ora", dec._formatStamp), "older");
     let err = null; desk.reset();
     try { desk.Unserialize(dec._editorState); } catch (e) { err = e; }
     assert(err instanceof FormatTooNewError, String(err)); eq(err.component, "desk");
     const saved = await encodeDocToOra(paintingDataToEncodeDoc(dec.data), { whenNoMergedImage: "write-transparent-placeholder", wroteWith: "v-test", desk: dec._editorStateBytes });
-    eq(joined(await entry(saved, ".weebpaint/editor-state.json")), joined(dec._editorStateBytes));
+    eq(joined(await entry(saved, DESK_PATH)), joined(dec._editorStateBytes));
   });
 
   it("无头 backend（MCP 存盘路径）：open 的 sidecar 整份递回 encodeOra = desk / 录像 / 参考 / 未知 entry 全部原样", async () => {
-    const bytes = new Uint8Array(readFileSync(new URL("synthetic/future-minor/all-parts.ora", FIX)));
+    const bytes = new Uint8Array(readFileSync(new URL("synthetic/future-minor/all-parts-ora4.ora", FIX)));
     const { backend, sidecar } = await WeebPaintBackend.open(bytes, { appVersion: "v-test" });
     const out = await backend.encodeOra({ whenNoMergedImage: "write-transparent-placeholder", editorSidecar: sidecar.editorStateBytes, referenceFiles: sidecar.referenceFiles, timelapse: sidecar.timelapse, extraEntries: sidecar.extraEntries });
     const a = await zipUnpack(new Blob([bytes])), b = await zipUnpack(new Blob([out]));
-    for (const p of [".weebpaint/editor-state.json", ".weebpaint/timelapse.json", REFERENCES_MANIFEST, `${REFERENCES_DIR}/r0.png`, ".weebpaint/future-notes.json"]) {
+    for (const p of [DESK_PATH, TIMELAPSE_JSON_PATH, REFERENCES_MANIFEST, `${REFERENCES_DIR}/r0.png`, ".weebpaint/future-notes.json"]) {
       assert(b[p], `missing ${p}`); eq(joined(b[p]), joined(a[p]), p);
     }
     backend.dispose();

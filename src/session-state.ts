@@ -17,10 +17,10 @@ import { setBrushColor } from "./color-panel.ts";
 import { thumbBlobFromBytes, setCurrentSessionName, triggerDownload } from "./session.ts";
 import { renderNodesToBytes } from "./backend/doc-render.ts";
 import { shownBackgroundColor } from "./common/painting-background.ts";
-import { encodeDocToOra, decodeOraToPainting, paintingDataToEncodeDoc, parseAppVersion, type DecodedPainting, type ExtraEntries } from "./backend/ora.ts";
+import { encodeDocToOra, decodeOraToPainting, paintingDataToEncodeDoc, type DecodedPainting, type ExtraEntries } from "./backend/ora.ts";
 import { applyLoadedReferences, collectReferenceFilesForSave, clearCarriedReferences } from "./side-windows.ts";   // 参考目录（format 3）：载入灌注/保存收集
 import { FORMAT, judge, fmt, FormatTooNewError } from "./backend/format/migrate.ts";   // 格式版本纪律：按拍子判（app 版本号不参与）
-import { configureFormatNotice, beginFormatNotice, noteNewerMinor, noteTooNewPart, noteNewerApp, noteUnknownBlendModes, noteUnreadableLayers, noteDuplicateGuids } from "./format-notice.ts";   // 「更新版本写的」每张画每类最多说一次
+import { configureFormatNotice, beginFormatNotice, noteNewerMinor, noteTooNewPart, noteUnknownBlendModes, noteUnreadableLayers, noteDuplicateGuids } from "./format-notice.ts";   // 「更新版本写的」每张画每类最多说一次
 import { showNotice } from "@internal/workbench-elements";   // 「更新版本写的」走通知条
 import { flattenViewLeaves } from "./backend/workpiece/painting-view.ts";
 import { tLatin } from "./i18n/index.ts";
@@ -74,7 +74,7 @@ let wp2: AppContext["wp2"];
 let input: AppContext["input"], editMode: AppContext["editMode"], rack: AppContext["rack"];
 let referenceWindow: AppContext["referenceWindow"], paletteWindow: AppContext["paletteWindow"];
 let setStatus: AppContext["setStatus"], withBusy: AppContext["withBusy"];
-let updateSaveStatus: AppContext["updateSaveStatus"], updateNewerBanner: AppContext["updateNewerBanner"];
+let updateSaveStatus: AppContext["updateSaveStatus"];
 let pullSettingsAndState: AppContext["pullSettingsAndState"];
 let applyCheckerboard: AppContext["applyCheckerboard"], renderLayersPanel: AppContext["renderLayersPanel"];
 let setGalleryOpen: AppContext["setGalleryOpen"];
@@ -103,12 +103,8 @@ let _isLazyBlankSession = false;
 //   （ora 本身 major 比本版新 = 拒开，见 refuseIfTooNew——这种画进不了画布。）
 let _carriedDeskBytes: Uint8Array | null = null;
 let _extraEntries: ExtraEntries = new Map();
-// 第二层，和拍子并存（2026-10-21 审计恢复；统筹「删掉一层已有的数据安全保护 user 没批过」；坐实的理由 = stack.xml 图层上的未知属性没有直通，
-//   test/format-stack-xml-unknown.test.mjs）：**写这画的 app 版本比本版新（wrote-with 戳）→ 说一次（警告通知 + 顶栏红边）+ 任何落盘前确认一次**。
-//   确认之前 editor-session 的 autosave / 失焦 / 关页 / 退出推云也不写（EditorAdapter.mayWrite 闸——旧版只拦 saveNow，那是个洞，审计补上）。
-let _loadedDocIsNewer = false;           // 写这画的 app 版本 > 本版（parseAppVersion 全序；解析不了 = 不判）
-let _loadedDocWriterVer: string | null = null;
-let _loadedDocNewerConfirmed = false;    // 用户已确认「用本版覆盖」→ 这张画此后照常落盘；换画 / 新建即复位
+// （「写这画的 app 版本比本版新 → 覆盖前确认」那一层 2026-12-15 退役 = ORA 4 工单第 5 刀：它存在的理由是 stack.xml 不带着；4 起 stack.xml 里不认识的属性、子元素、
+//   图层都带着。weebpaint:wrote-with 照写，只当记录。）
 let _loadingDoc = false;
 
 const AUTOSAVE_IDLE_MS = 30_000;   // v0.4.11 用户拍板：停笔 30 秒即落盘（旧 3min 墙钟 gate 删——dirty 门已足够：存完即净，再编辑本身重置空闲时钟）
@@ -297,7 +293,7 @@ async function openLocalFile(handle: LocalFileHandle): Promise<File | null> {
   if (!hasWeebPaintTraces(loaded)) return file;   // 外来 ora（Krita 等）→ 导入为新 doc，绝不原位覆写别人的文件
   if (!(await _gateFillOnSwitch())) return null; // 挽留门：fill 预览挂着 → 应用/丢弃/取消（user 2026-08-21）
   if (!(await leaveLocalDoc())) return null;    // 已在无地且脏 → 先问（保存/丢弃/取消）
-  if (es.isDirty()) { if (!(await _gateNewerOverwrite())) { setStatus(t("ss.saveCancelled")); return null; } await saveNow(); }   // 旧 store doc 先落盘（openItem 同款；无地时已被上一行清场）；较新 app 写的先确认，取消 = 不开
+  if (es.isDirty()) await saveNow();   // 旧 store doc 先落盘（openItem 同款；无地时已被上一行清场）
   _esMuted = true;   // 墙②先立再换内容：adoptModel 之后 canvas 就不再是 es._name 的像素了
   adoptModel(loaded);
   _setActive(null); _isLazyBlankSession = false;   // 先离旧家（释放锁 + 清持久 currentFile）
@@ -336,7 +332,6 @@ async function saveLocalFileNow(): Promise<boolean> {
   // 锁着（2026-11-08）：不写回这个文件——说清楚、门闪一下。导出 / 另存为不经过这里，照常（逃生口）。
   if (isEditLocked()) { flashEditLock(); setStatus(t("el.localSaveBlocked"), true); return false; }
   _applyPendingForExplicitSave();   // 无地保存全部来自显式动作（implicit 在 saveNow 就 no-op 了）
-  if (!(await _gateNewerOverwrite())) { setStatus(t("ss.saveCancelled")); return false; }   // 第二层：较新 app 写的画，覆盖前确认
   try {
     // 陈旧对表（FS Access 无 etag，mtime 是零成本的 freshness 检查）：文件在我们打开后被外部改过 → 问。
     const mt = await handleMtime(fh.handle);
@@ -398,18 +393,8 @@ function resetEditorState() {
   desk.reset();   // desk per-doc：开新文件/换画/卸载 → 重置 desk struct（stage4）
   _carriedDeskBytes = null; _extraEntries = new Map();   // 上一张画带着的原字节不许跟进新画
   clearCarriedReferences();                              // 同上：参考目录的原样携带（side-windows）
-  _loadedDocIsNewer = false; _loadedDocNewerConfirmed = false; _loadedDocWriterVer = null; updateNewerBanner?.();   // 第二层旗标不跨画（adoptModel 随后按这张画重判）
 }
 
-/** 第二层的门：较新 app 写的画、还没确认 → 问一次「覆盖更新版本写的画？」；确认了这张画此后放行。不是较新的 / 已确认 → 直接 true。
- *  调用方自己决定取消后说什么、留在哪（保存入口 = 「已取消」；切画 / 退出入口 = 留在画布）。 */
-async function _gateNewerOverwrite(): Promise<boolean> {
-  if (!_loadedDocIsNewer || _loadedDocNewerConfirmed) return true;
-  const ok = await openConfirmSheet(t("ss.overwriteNewerTitle"), t("ss.overwriteNewerMsg", { writer: String(_loadedDocWriterVer), version: WEEBPAINT_VERSION }));
-  if (!ok) return false;
-  _loadedDocNewerConfirmed = true; updateNewerBanner();
-  return true;
-}
 
 /** 格式版本纪律：ora 的 major 比本版新 = 图层结构可能读错 → **拒开**。每个打开入口解完码、动任何状态之前调。
  *  true = 拒了（通知条已告诉用户；画布、身份、磁盘、云端什么都没碰）。 */
@@ -554,14 +539,6 @@ function adoptModel(loaded: LoadedDoc) {
     if (loaded._unreadableNodes?.length) noteUnreadableLayers(loaded._unreadableNodes);
     // 文件里有节点的 GUID 和前面的节点重复：后面的换了新的；说一次（ORA 4 工单第 3 刀）。老画没有 GUID、每个节点发新的，不说。
     if (loaded._guidsIssued?.duplicate) noteDuplicateGuids(loaded._guidsIssued.duplicate);
-    // 第二层 = 写这画的 app 版本比本版新（wrote-with 戳，两套号各判各的）：拍子兜不住 stack.xml 内部（更新版本可能在图层上加了本版不认识的
-    //   属性，本版存一次就丢）→ 说一次 + 落盘前确认（见顶部 _loadedDocIsNewer 注；resetEditorState 刚把旗标清过）。
-    const writerN = parseAppVersion(loaded._wroteWith), selfN = parseAppVersion(WEEBPAINT_VERSION);
-    if (writerN !== null && selfN !== null && writerN > selfN) {
-      _loadedDocIsNewer = true; _loadedDocWriterVer = loaded._wroteWith ?? null;
-      noteNewerApp(String(loaded._wroteWith), WEEBPAINT_VERSION);
-    }
-    updateNewerBanner();
     // 持久化立宪：读端把历史布局归一化过的话记一行（黑匣子看得见；保存时自然写成当前布局 = 「保存即自愈」）。
     if (loaded._layoutMigrated?.length) reportError(`[ora] layout normalized on read: ${loaded._layoutMigrated.join("; ")}`, "log");
     restoreEditorStateFromOra(loaded);
@@ -758,10 +735,6 @@ async function saveNow(opts: { implicit?: boolean; commitPending?: boolean } = {
   if (_docIsBlankUnnamed()) return;
   if (editMode.hasPendingTransient()) { if (opts.implicit) return; editMode.applyPendingTransient(); }
   if (opts.commitPending && !opts.implicit) commitFillNow();   // 显式保存入口（Ctrl+Shift+S 等）自带收口
-  if (_loadedDocIsNewer && !_loadedDocNewerConfirmed) {   // 第二层：较新 app 写的画
-    if (opts.implicit) return;   // 自动保存不替人决定（editor-session 那头的 mayWrite 闸同样挡着）
-    if (!(await _gateNewerOverwrite())) { setStatus(t("ss.saveCancelled")); return; }
-  }
   updateSaveStatus();
   try {
     await es.flushLocal();   // encode（+peek）→ store.file.save({tryPush:false})；只落本地（consent-safe）
@@ -799,7 +772,6 @@ async function saveAndPush() {
   const name = _activeName();
   if (!name) { setStatus(t("ss.noDocCannotSave"), true); return; }
   _applyPendingForExplicitSave();   // Ctrl+S/save 按钮 = 显式保存：fill 预览 commit + transient apply（QA 2026-08-21）
-  if (!(await _gateNewerOverwrite())) { setStatus(t("ss.notPushedNewer"), true); return; }   // 第二层：较新 app 写的画，覆盖前确认（取消 = 本地云端都不动）
   _pushInFlight = true;
   updateSaveStatus();
   try {
@@ -983,8 +955,6 @@ async function exitCanvasToGallery() {
   if (!(await leaveLocalDoc())) return;   // 无地且脏 → 问；取消 = 留在画布
   const name = _activeName();
   if (name) {
-    // 第二层：较新 app 写的画，退出 = 落盘 → 先确认；取消 = 留在画布（没有「不存就走」的动词，和无地家的取消同义）。
-    if ((es.isDirty() || es.isPushPending()) && !(await _gateNewerOverwrite())) { setStatus(t("ss.saveCancelled")); return; }
     // v409（D-Q6）：退出**只有内容脏/push-pending 才推**；只改 desk（无像素编辑）→ 不推不落本地，
     //   下次开 revert 到上次保存的快照。user 2026-07-14：「退出应该只有 contentdirty 才强制推云，workspace dirty 可抛」。
     await withBusy(t("ss.savingBusy", { name }), async () => {
@@ -1015,7 +985,7 @@ async function exitCanvasToGallery() {
 async function newDoc({ name, w, h, layer0Name, layer0Pixels }: { name: string; w: number; h: number; layer0Name?: string; layer0Pixels?: Uint8ClampedArray }): Promise<boolean> {
   if (!(await _gateFillOnSwitch())) return false;   // 挽留门：fill 预览挂着 → 应用/丢弃/取消（user 2026-08-21）
   if (!(await leaveLocalDoc())) return false;   // 无地且脏 → 问；取消 = 不新建
-  if (es.isDirty()) { if (!(await _gateNewerOverwrite())) { setStatus(t("ss.saveCancelled")); return false; } await saveNow(); }   // 较新 app 写的先确认，取消 = 不新建
+  if (es.isDirty()) await saveNow();
   // busy 普查（v0.10.3）：load 灌入 + 首存 encode 是重活（照片导入的 layer0Pixels 是整幅位图）；
   //   交互门（上面的无地确认/脏保存）已过，此段无 sheet。
   return await withBusy(t("ss.creatingDocBusy", { name }), async () => {
@@ -1082,7 +1052,7 @@ async function openItem(item: { name: string }) {   // name = 裸名（gallery.t
   }
   if (!(await _gateFillOnSwitch())) return;   // 挽留门：fill 预览挂着 → 应用/丢弃/取消（user 2026-08-21）
   if (!(await leaveLocalDoc())) return;   // 无地且脏 → 问；取消 = 不开
-  if (es.isDirty()) { if (!(await _gateNewerOverwrite())) { setStatus(t("ss.saveCancelled")); return; } await saveNow(); }   // 较新 app 写的先确认，取消 = 不开
+  if (es.isDirty()) await saveNow();
   // 开画顺带把 4 个 settings/state collection 拉云对齐（v409，user 2026-07-14：「开画作的时候可以顺便
   //   并行 pullandreconcile 下，fire and forget 不用 await」）。**绝不 await**：对齐是锦上添花，
   //   不该让开画等网络（且离线/local-only 内部本就 no-op）。
@@ -1201,7 +1171,6 @@ function beginLazyBlank(): void {
   setName(galleryDefaultName(), { persist: false });
   _isLazyBlankSession = true; _recomputePhase();
   _enc.encrypted = false;
-  _loadedDocIsNewer = false; _loadedDocNewerConfirmed = false; _loadedDocWriterVer = null; updateNewerBanner();
   updateSaveStatus();
 }
 
@@ -1348,7 +1317,6 @@ async function flushBeforeReload(): Promise<boolean> {
   ]);
   if (!choice) return false;
   _applyPendingForExplicitSave();
-  if (!(await _gateNewerOverwrite())) { setStatus(t("ss.saveCancelled")); return false; }   // 第二层：较新 app 写的画，取消 = 不刷新
   if (choice === "local") { await saveNow(); return true; }
   await withBusy(t("ss.savingBusy", { name }), async () => {
     try {
@@ -1409,8 +1377,6 @@ export const session = {
    *  两个平行可选字段就是当年「无地双墙」一类事故的温床，联合类型让错分支在编译期死。 */
   get home() { return docHome(); },
   get loadingDoc() { return _loadingDoc; },
-  get loadedDocIsNewer() { return _loadedDocIsNewer; },               // 第二层（save-status 红边读）
-  get loadedDocNewerConfirmed() { return _loadedDocNewerConfirmed; },
   get dirty() { return _localHomeKind() ? fileDirty() : (es ? es.isDirty() : false); },   // 内存脏（save-status/beforeunload 用；file/transient 家走 keeper 脏轨）
   /** 回来问一次的「现在传」跑完了：打开着的这份没在失败名单里 = 传上去了，别再显示没上云。 */
   noteAllPushed(failed: readonly string[]) { const a = _activeName(); if (a && !failed.includes(toFull(a))) es?.noteExternallyPushed(); updateSaveStatus(); },
@@ -1483,16 +1449,15 @@ export function initSession(ctx: AppContext) {
   editMode = ctx.editMode; rack = ctx.rack;
   referenceWindow = ctx.referenceWindow; paletteWindow = ctx.paletteWindow;
   configureFormatNotice(
-    // newer-minor 是「能用、有的看不到」→ info、10 s 自收；unknown-blend（有图层的混合模式这版不认识、先按正常显示）→ info、不自收（画面和文件写的不一样，留到人关掉）；part-too-new / newer-app 关系到「你的改动存不存得下来」→ warning、不自收（关了还有红边 / 确认面兜）
+    // newer-minor 是「能用、有的看不到」→ info、10 s 自收；unknown-blend（有图层的混合模式这版不认识、先按正常显示）→ info、不自收（画面和文件写的不一样，留到人关掉）；part-too-new 关系到「这一部分看不到」→ warning、不自收
     (kind, msg, part) => { showNotice({ id: `format-${kind}${part ? "-" + part : ""}`, level: kind === "newer-minor" || kind === "unknown-blend" || kind === "unreadable-layers" || kind === "duplicate-guids" ? "info" : "warning", text: msg, dismissLabel: t("upd.dismiss"), ...(kind === "newer-minor" ? { autoHideMs: 10_000 } : {}) }); },
     (kind, part) => kind === "newer-minor" ? t("ss.docNewerMinor")
       : kind === "part-too-new" ? (part === "references" ? t("ref.carriedNoImport") : t("ss.docPartTooNew"))
       : kind === "unknown-blend" ? t("ss.docUnknownBlend")
       : kind === "unreadable-layers" ? t("ss.docUnreadableLayers", { n: part })
-      : kind === "duplicate-guids" ? t("ss.docDuplicateGuids", { n: part })
-      : t("ss.docNewerWarning", { writer: String(_loadedDocWriterVer), version: WEEBPAINT_VERSION }));
+      : t("ss.docDuplicateGuids", { n: part }));
   setStatus = ctx.setStatus; withBusy = ctx.withBusy;
-  updateSaveStatus = ctx.updateSaveStatus; updateNewerBanner = ctx.updateNewerBanner;
+  updateSaveStatus = ctx.updateSaveStatus;
   pullSettingsAndState = ctx.pullSettingsAndState;
   applyCheckerboard = ctx.applyCheckerboard; renderLayersPanel = ctx.renderLayersPanel;
   setGalleryOpen = ctx.setGalleryOpen;
@@ -1520,7 +1485,6 @@ export function initSession(ctx: AppContext) {
       encode: async () => await _encodeCurrentOraWithPeek(),
       // 保存这一层的锁（2026-11-08）：这个身份没有活着的解锁 → es.persist 响亮抛（有改动 / 人按了存）或不走保存（只欠一推）。新建未首存的 es 自己不问。
       editLocked: (fullName: string) => isIdentifierEditLocked(fullName),
-      mayWrite: () => !(_loadedDocIsNewer && !_loadedDocNewerConfirmed),   // 第二层的闸：较新 app 写的画，确认前 autosave / 失焦 / 关页 / 退出推云都不写
       // 字节落盘成功 → 作废该画的缩略图缓存 + 广播（gallery 在世 tile 原地重取，getPeek 本地优先
       //   = 刚写的字节）。覆盖显式保存/autosave/退出 flush 全路径（v0.10.2 缩略图冻结根修）。
       onSaved: (fullName: string) => { void invalidateCachedThumb(fullName); refreshEditLock(); },   // 首存成了 = 库发了一枚解锁，对一下锁   // 缩略图缓存 2026-10-21 起按身份（全名）键，和包一致
