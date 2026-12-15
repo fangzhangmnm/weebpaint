@@ -399,6 +399,6 @@
 
 - 读了：`ora.ts`、`ora-stack-xml.ts`、`format/layout.ts`、`format/migrate.ts` 全文，`layer-tree.ts` 里搬动袋子和读不了的节点的操作，`session-state.ts` / `editor-session.ts` / `session.ts` / `not-read-data.ts` / 修改锁表 / 部件和门面的改动。
 - 修了一处：读不了的图层的 `src` 指着这一版自己会写的路径（desk、录像的 json 和 mp4、参考目录里的文件）时，编码器把那个路径写两遍，zip 打包抛 `File already exists`，这幅画从此存不上。现在那个路径只留这一版写的那一份；这一次不写那个文件时，带着的那一份照旧写回。测试在 `test/format-ora-unreadable.test.mjs` 最后一条。
-- 没有 user 原话的一处：「写这画的 app 版本比本版新 → 落盘前确认」那一层退役（第 5 刀）在刀表里，刀表 user 回的是「tentative」。合回时在对话里报了。
+- 「写这画的 app 版本比本版新 → 落盘前确认」那一层退役（第 5 刀）：刀表里的，刀表 user 回的是「tentative」；合回之后在对话里报了来历（05-28 v72 立、10-21 删过又恢复）和拿掉的理由，user 2026-12-15：「好，那么拿掉」。
 - 跑了：`npm test` 1918 过、1 红（总账 lint 的指针，worktree 里找不到那个文件，主文件夹里不红）；`tsc --noEmit` 过。在提交 2342dc26 上。
 
