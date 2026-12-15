@@ -33,6 +33,7 @@ import { zipPack, zipUnpack } from "./zip.ts";
 import { normalizeLayout, REFERENCES_DIR } from "./format/layout.ts";
 import type { Stamp } from "./format/migrate.ts";
 import { areaResampleBytes } from "./algorithms/resample-bytes.ts";
+import { defringeAlphaZero } from "./algorithms/defringe.ts";
 import { encodePngFromBytes, decodePngToBytes } from "./png-codec.ts";
 // 纯树↔stack.xml 序列化（嵌套组 + id + active）抽到独立深模块（无 canvas 依赖，可纯 node 测）。
 import { buildStackXml, layerIdPlan, parseStackXml } from "./ora-stack-xml.ts";
@@ -120,7 +121,7 @@ interface EncodeOpts {
   wroteWith: string;   // stack.xml weebpaint:wrote-with 版本戳（壳传 WEEBPAINT_VERSION；backend 装配传注入的 appVersion）
   /** 报一句的口（有层没有可用的 id：不写 weebpaint:id、读回来自动编号；2026-11-12）。不给 = 不报。 */
   warn?: (msg: string) => void;
-  /** 合成图（调用方渲好的 straight RGBA 字节）：`mergedimage.png` 和缩略图从它出。没交（缺 / null）= 抛，除非明写了 `whenNoMergedImage`。 */
+  /** 合成图（调用方渲好的 straight RGBA 字节）：`mergedimage.png` 和缩略图从它出（编码器写之前自己 defringe，交没填过的；交来的字节不会被改）。没交（缺 / null）= 抛，除非明写了 `whenNoMergedImage`。 */
   mergedBytes?: { data: Uint8ClampedArray; w: number; h: number } | null;
   /** 明写「这一次可能交不出合成图，交不出时写一张全透明的占位图」（2026-12-15，三维绘制第 38 刀）。
    *  不写这一项又没交 `mergedBytes` = 抛 —— 编码器不替调用方静默写空的预览图。交了 `mergedBytes` 时这一项不起作用。 */
@@ -175,14 +176,32 @@ function bytesToString(bytes: Uint8Array): string {
  *  C3：全字节管线——缩小走 areaResampleBytes（面积平均 = 抗锯齿正解，α 加权；旧 canvas
  *  step-halving 是它的近似，细线稿狗牙教训同样成立）。
  */
-async function renderThumbnailAdaptive(merged: { data: Uint8ClampedArray; w: number; h: number }, maxBytes = 71680) {
+type MergedImage = { data: Uint8ClampedArray; w: number; h: number };
+
+/** 合成图里 alpha 为 0 的 texel 的 RGB 用 defringe 填满之后的一份（alpha 一个字节不动）。
+ *  调用方交来的字节不改：要填 = 先抄一份再填；没有 alpha 为 0 的 texel、或者整张都是 alpha 为 0（没有颜色可抄）= 原样交回、不抄。
+ *  预览图（mergedimage.png、缩略图）是给别的程序看的，写出去之前都过这里；图层的像素不过（图层里是人画的）。
+ *  家族根 CLAUDE.md「导出给别的程序的图要 defringe」；ORA 这两张图只在这个文件里填，调用方不填（三维绘制第 39 刀，2026-12-15）。 */
+function withAlphaZeroFilled(img: MergedImage): MergedImage {
+  const d = img.data, n = img.w * img.h;
+  let zero = false, some = false;
+  for (let p = 0; p < n && !(zero && some); p++) { if (d[p * 4 + 3] === 0) zero = true; else some = true; }
+  if (!zero || !some) return img;
+  const copy = new Uint8ClampedArray(d);
+  defringeAlphaZero(copy, img.w, img.h);
+  return { data: copy, w: img.w, h: img.h };
+}
+
+/** 缩略图：从没填过的合成图缩（面积平均按 alpha 加权，填进去的颜色不参与），缩完再 defringe；不用缩 = 直接用填过的那一份。 */
+async function renderThumbnailAdaptive(merged: MergedImage, filled: MergedImage, maxBytes = 71680) {
   const sizes = [256, 192, 128];
   let lastPng: Uint8Array | null = null;
   for (let i = 0; i < sizes.length; i++) {
     const scale = Math.min(1, sizes[i] / Math.max(merged.w, merged.h));
     const tw = Math.max(1, Math.round(merged.w * scale));
     const th = Math.max(1, Math.round(merged.h * scale));
-    const px = scale < 1 ? areaResampleBytes(merged.data, merged.w, merged.h, tw, th) : merged.data;
+    let px = filled.data;
+    if (scale < 1) { px = areaResampleBytes(merged.data, merged.w, merged.h, tw, th); defringeAlphaZero(px, tw, th); }
     const png = await encodePngFromBytes(px, tw, th);
     lastPng = png;
     if (png.byteLength <= maxBytes) return png;
@@ -197,13 +216,13 @@ async function renderThumbnailAdaptive(merged: { data: Uint8ClampedArray; w: num
  * 终态目录表（写端唯一形状）：
  *   mimetype                              ← ORA spec 强制第一
  *   stack.xml                             ← 结构 + wrote-with / weebpaint:format
- *   mergedimage.png                       ← spec
- *   data/layer<id>.png × N                ← spec
+ *   mergedimage.png                       ← spec；alpha 为 0 的 texel 的 RGB 是 defringe 填的（2026-12-15）
+ *   data/layer<id>.png × N                ← spec；人画的像素原样，不填
  *   .weebpaint/timelapse.mp4 / .json      ← 录像（format 2 起 mp4 与 json 团圆）
  *   .weebpaint/references/manifest.json   ← 参考窗清单（format 3；契约归 @internal/reference-window）
  *   .weebpaint/references/r<i>.<ext>      ← 参考窗的每张卡（同上，本 codec 不解释）
  *   .weebpaint/editor-state.json          ← desk（format 3 起不再含 refPanels）
- *   Thumbnails/thumbnail.png              ← spec 强制，恒最后（byte-range 尾窗契约）
+ *   Thumbnails/thumbnail.png              ← spec 强制，恒最后（byte-range 尾窗契约）；同样 defringe 过
  * 心智模型：根目录 = ORA spec 领土；`.weebpaint/` = 全部 WP 私货（与云端 store `.weebpaint/` 同义）。
  * **非点 `weebpaint/` 已停写**（format 2）；读端兜底链见 decode 尾部路由表——只读不写、保存即自愈。
  * （旧轨 webpaint/state.json v0.8.21 停写——ADR-0008 §9；decode 读兼容保留存量。）
@@ -216,9 +235,11 @@ export async function encodeDocToOra(doc: EncodeDoc, opts: EncodeOpts) {
   }
   const merged = opts.mergedBytes
     ?? { data: new Uint8ClampedArray(doc.width * doc.height * 4), w: doc.width, h: doc.height };
-  const mergedPng = await encodePngFromBytes(merged.data, merged.w, merged.h);
+  // 预览图写出去之前 defringe（alpha 为 0 的 texel 的 RGB 填成最近的不透明颜色）：ORA 的两张预览图只在这里填，调用方交没填过的合成图。
+  const filled = withAlphaZeroFilled(merged);
+  const mergedPng = await encodePngFromBytes(filled.data, filled.w, filled.h);
   // thumb：自适应尺寸 256→192→128，目标 ≤ 80KB（让云端 48KB suffix 大概率命中）
-  const thumbPng = await renderThumbnailAdaptive(merged);
+  const thumbPng = await renderThumbnailAdaptive(merged, filled);
 
   // entry 顺序很重要：
   //   1. spec 强制 mimetype 第一
