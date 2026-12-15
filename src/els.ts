@@ -125,6 +125,8 @@ export const els = {
   menuEncrypt: byId("menuEncrypt"),
   menuEncryptLabel: byId("menuEncryptLabel"),
   menuLockEdit: byId("menuLockEdit"),
+  menuNotRead: byId("menuNotRead"),
+  menuNotReadCount: byId("menuNotReadCount"),
   topEncLock: byId("topEncLock"),
   menuPixelGrid: byId("menuPixelGrid"),
   menuDocGrid: byId("menuDocGrid"),           // #10 主栅格开关

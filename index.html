@@ -1343,6 +1343,11 @@
         <button class="menu-item menu-item-with-icon" id="menuRevertToOpen" type="button" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arrow-undo"/></svg>
         <span class="menu-item-label" data-i18n="menu.revert">回到打开时的版本…</span>
       </button>
+        <!-- 文件里这一版带着、没有读的东西（ORA 4 工单第 7 刀；src/not-read-page.ts）：有才出现，点了原地翻到那张单子 -->
+        <button class="menu-item menu-item-with-icon hidden" id="menuNotRead" type="button" role="menuitem" aria-haspopup="true"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#help"/></svg>
+        <span class="menu-item-label" data-i18n="menu.notRead">不认识或者读不了的数据…</span>
+        <span class="menu-item-state" id="menuNotReadCount"></span>
+      </button>
       </div>
       <div class="menu-page hidden" data-menu-page="canvas">
         <button class="menu-item menu-item-with-icon" id="menuCrop" data-op="content" type="button" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#crop"/></svg>

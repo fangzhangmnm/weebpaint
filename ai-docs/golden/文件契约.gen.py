@@ -3,7 +3,7 @@
 # created 2026-12-14 by Claude Fable 5.2（家族根开的设计会话）
 #
 # WeebPaint 文件契约的大局图。画的是 ORA 4 的样子。2026-12-15：工单第 1–5 刀做完，分支 ora4 上程序写的号已经是 4.0.0（还没合回 main）；
-# 背景的界面、desk 两个键停止写（第 6 刀）和带着没读的东西的单子（第 7 刀）还没做（工单 = ai-docs/20261214-ora4-workorder.md）。
+# 七刀都做完了（工单 = ai-docs/20261214-ora4-workorder.md）。
 # 实线框 = user 定了的；虚线框 = 还没定、或者不在这一版。做完一刀，把那一刀讲的东西对一遍。
 # 讨论的经过和原话 = ai-docs/talks/20261214-file-contract-long-horizon.md。画法照三维仓 ai-docs/golden/文件契约.gen.py。
 # 改图 = 改这个脚本再跑：python3 ai-docs/golden/文件契约.gen.py
@@ -132,7 +132,7 @@ def table(x, y, cols, rows, size=13, head_tone=GRAY, row_h=None, mono_cols=()):
 # ───────────────────────── 最上面 ─────────────────────────
 def top():
     T(40, 56, "WeebPaint 文件契约", 34, 700)
-    T(40, 86, "2026-12-15 · 画的是 ORA 4 · 工单第 1–5 刀做完：分支 ora4 上程序写的号是 4.0.0，还没合回 main；第 6、7 刀（背景的界面、单子）没做（工单 = ai-docs/20261214-ora4-workorder.md）", 15, fill=SUB)
+    T(40, 86, "2026-12-15 · 画的是 ORA 4 · 工单第 1–7 刀做完：分支 ora4 上程序写的号是 4.0.0，还没合回 main（工单 = ai-docs/20261214-ora4-workorder.md）", 15, fill=SUB)
     # 图例
     R(1180, 34, 150, 30, GRAY, fill="#ffffff"); T(1255, 54, "实线 = user 定了的", 13, anchor="middle")
     R(1344, 34, 256, 30, GRAY, fill="#ffffff", dash="6 4"); T(1472, 54, "虚线 = 还没定，或者不在这一版", 13, anchor="middle")
@@ -328,7 +328,7 @@ def unknowns(Y):
         bullets(cx + 14, yy + 6, items, cw - 28, 13.5)
     y = Y + 186 + 14
     R(X, y, W - 80, 44, GRAY, fill="#ffffff", dash="6 4")
-    T(X + 16, y + 28, "☰ 里一张单子「文件里这个程序不认识或者读不了的数据…」：读不了的图层、没人认领的文件，每行写是什么、多大，可以清掉。（工单第 7 刀）", 13.5)
+    T(X + 16, y + 28, "☰ 里一张单子「文件里这个程序不认识或者读不了的数据…」：读不了的图层、没人认领的文件，每行写是什么、多大，点一行清掉（图层能撤销；文件在关掉画之前放得回去）。", 13.5)
     return y + 44 + 54
 
 

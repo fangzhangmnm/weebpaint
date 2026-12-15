@@ -175,8 +175,8 @@ function _addEmptyLayer() {
   if (!layers.addLayer(`${tLatin("doc.layerName")} ${_nextLayerNum()}`).ok) return;
   _afterDocChange();
 }
-/** 删掉一个读不了的节点（人点的；一步撤销）。 */
-function _deleteUnreadable(id: number) {
+/** 删掉一个读不了的节点（人点的；一步撤销）。图层面板那一行的垃圾桶和 ☰ 里的单子（not-read-page.ts）共用。 */
+export function deleteUnreadableNode(id: number) {
   const st = layers.removeUnreadable(id, { undoStatus: t("lp.st.restoredUnreadable"), redoStatus: t("lp.st.deletedUnreadable") });
   if (!st.ok) return;
   setStatus(t("lp.st.deletedUnreadable"));
@@ -684,7 +684,7 @@ const LayersPanel = defineComponent({
       background: t("lp.background"), bgTip: t("lp.backgroundTip"), bgColor: t("lp.backgroundColor"),
       bgVisible: t("lp.backgroundShown"), bgHidden: t("lp.backgroundHidden"),
     };
-    return { rows, layersUi, L, delUnreadable: _deleteUnreadable, bg, EYE_OPEN, EYE_OFF, bgToggle: toggleBackgroundVisible, bgPick: toggleBackgroundColorEdit };
+    return { rows, layersUi, L, delUnreadable: deleteUnreadableNode, bg, EYE_OPEN, EYE_OFF, bgToggle: toggleBackgroundVisible, bgPick: toggleBackgroundColorEdit };
   },
   render: VUE_RENDER.layersPanel,
 });

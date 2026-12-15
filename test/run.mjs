@@ -72,6 +72,7 @@ import "./format-layout.test.mjs";        // 2026-09-29 持久化立宪：布局
 import "./format-samples.test.mjs";       // 2026-09-29 持久化立宪：冻结样本往返（老文件永远能开、语义无损、写成当前布局）
 import "./format-migrate.test.mjs";       // 2026-10-21 格式版本纪律 F-69：拍子表 / 判决 / 迁移链 / desk·录像直通袋 / 笔架咽喉
 import "./format-ora-unreadable.test.mjs";   // ORA 4 工单第 2 刀：读不了的图层只拒读这一层、没人认领的 entry 带着
+import "./not-read-data.test.mjs";   // ORA 4 工单第 7 刀：☰ 里「带着没读的东西」的单子——列出什么、清掉 / 放回去之后存的是什么
 import "./painting-background.test.mjs";   // ORA 4 工单第 4 刀：背景的数据、合成、读写
 import "./format-stack-xml-unknown.test.mjs";   // 2026-10-21 审计第 1 条：stack.xml 未知属性 / 子元素读写会丢（钉住；靠 app 版本号那层兜）
 import "./editor-session-edit-lock.test.mjs";   // 2026-11-08：保存这一层的锁（家族「源文件原则上只读」）

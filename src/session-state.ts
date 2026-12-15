@@ -19,9 +19,10 @@ import { renderNodesToBytes } from "./backend/doc-render.ts";
 import { shownBackgroundColor } from "./common/painting-background.ts";
 import { NEW_PAINTING_BACKGROUND } from "./backend/weebpaint-backend.ts";
 import { dropBackgroundEditForNewDoc } from "./background-edit.ts";
-import { encodeDocToOra, decodeOraToPainting, paintingDataToEncodeDoc, type DecodedPainting, type ExtraEntries } from "./backend/ora.ts";
+import { encodeDocToOra, decodeOraToPainting, paintingDataToEncodeDoc, type DecodedPainting } from "./backend/ora.ts";
 import { applyLoadedReferences, collectReferenceFilesForSave, clearCarriedReferences } from "./side-windows.ts";   // 参考目录（format 3）：载入灌注/保存收集
 import { FORMAT, judge, fmt, FormatTooNewError } from "./backend/format/migrate.ts";   // 格式版本纪律：按拍子判（app 版本号不参与）
+import { setCarriedEntries, carriedEntriesToSave } from "./not-read-data.ts";   // zip 里没人认领的 entry：带着、存回、人清掉的不写（ORA 4 工单第 7 刀）
 import { configureFormatNotice, beginFormatNotice, noteNewerMinor, noteTooNewPart, noteUnknownBlendModes, noteUnreadableLayers, noteDuplicateGuids, noteUnreadBackground } from "./format-notice.ts";   // 「更新版本写的」每张画每类最多说一次
 import { showNotice } from "@internal/workbench-elements";   // 「更新版本写的」走通知条
 import { flattenViewLeaves } from "./backend/workpiece/painting-view.ts";
@@ -101,10 +102,9 @@ function _activeName(): string | null { const h = docHome(); return h?.kind === 
 function _fileHome() { const h = docHome(); return h?.kind === "file" ? h : null; }
 let _isLazyBlankSession = false;
 // 格式版本纪律（F-69）：跟着这张画走、本版读不懂但必须原样带回的两样。adoptModel 填，resetEditorState 清（新建 / 换画都过它）。
-//   desk 的 major 比本版新 → 原字节（desk 用默认值显示，存时写回原字节）；`.weebpaint/` 下不认识的 entry → 原样写回。
+//   desk 的 major 比本版新 → 原字节（desk 用默认值显示，存时写回原字节）；zip 里没人认领的 entry → 原样写回（住在 not-read-data.ts，人能从 ☰ 里的单子清掉）。
 //   （ora 本身 major 比本版新 = 拒开，见 refuseIfTooNew——这种画进不了画布。）
 let _carriedDeskBytes: Uint8Array | null = null;
-let _extraEntries: ExtraEntries = new Map();
 // （「写这画的 app 版本比本版新 → 覆盖前确认」那一层 2026-12-15 退役 = ORA 4 工单第 5 刀：它存在的理由是 stack.xml 不带着；4 起 stack.xml 里不认识的属性、子元素、
 //   图层都带着。weebpaint:wrote-with 照写，只当记录。）
 let _loadingDoc = false;
@@ -394,7 +394,7 @@ function resetEditorState() {
   dropBackgroundEditForNewDoc();   // 背景色块正在借取色面板改色：上一幅画的预览作废（先于下面回灌界面时关面板 = 记一笔）
   setBrushColor("#000000"); state.filterBrush = null; applyBlenderSyncState();   // restore 路径绕 target（v0.9.11）
   desk.reset();   // desk per-doc：开新文件/换画/卸载 → 重置 desk struct（stage4）
-  _carriedDeskBytes = null; _extraEntries = new Map();   // 上一张画带着的原字节不许跟进新画
+  _carriedDeskBytes = null; setCarriedEntries(null);   // 上一张画带着的原字节不许跟进新画
   clearCarriedReferences();                              // 同上：参考目录的原样携带（side-windows）
 }
 
@@ -476,7 +476,7 @@ function _buildOraMeta() {
   );
   const referenceFiles = collectReferenceFilesForSave();
   // desk 的 major 比本版新 → 写回原字节（desk.Serialize 只是默认值，写它 = 用默认值盖掉更新版本的设置）。
-  return { referenceFiles, desk: _carriedDeskBytes ?? desk.Serialize(), extraEntries: _extraEntries };
+  return { referenceFiles, desk: _carriedDeskBytes ?? desk.Serialize(), extraEntries: carriedEntriesToSave() };
 }
 // S8（spec:41 存档一致性）：encode 前**同步**冻结 {结构 + 每叶 tile 快照}（零拷贝），bytes 与 peek
 //   读同一冻结视图 → encode 的 await 间隙里任何编辑（描边 commit / 层结构操作）都不撕存档，
@@ -532,9 +532,9 @@ function adoptModel(loaded: LoadedDoc) {
     els.canvasSizeLabel.textContent = `${doc.width}×${doc.height}`;
     board.invalidateAll(); board.requestRender(); renderLayersPanel();
     // 第一层 = 格式拍子（F-69，家族根 ai-docs/20261021-format-version-discipline.md）：ora major 更新已在入口拒开；
-    //   minor 更新 = 能开能改能存，告诉用户一次。zip 里没人认领的 entry（不管在哪个目录）原样带着（_extraEntries；ORA 4 工单第 2 刀）。
+    //   minor 更新 = 能开能改能存，告诉用户一次。zip 里没人认领的 entry（不管在哪个目录）原样带着（主人 = not-read-data.ts；ORA 4 工单第 2、7 刀）。
     if (judge("ora", loaded._formatStamp) === "newer-minor") noteNewerMinor("ora", fmt(loaded._formatStamp), fmt(FORMAT.ora));
-    _extraEntries = new Map(loaded._extraEntries ?? []);
+    setCarriedEntries(loaded._extraEntries);
     // 这一版不认识的混合模式：那些图层显示成正常、原文带着存回；说一次（ORA 4 工单第 1 刀）。
     if (loaded._unknownCompositeOps?.length) noteUnknownBlendModes(loaded._unknownCompositeOps);
     // 图层栈里这一版读不了的节点：不显示、不参与合成，原样带着存回；说一次（ORA 4 工单第 2 刀）。

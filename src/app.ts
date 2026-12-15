@@ -63,6 +63,7 @@ import { configureRackFormatNotice } from "./rack-format-guard.ts";   // 格式�
 import { showNotice, closeNotice } from "@internal/workbench-elements";   // 2026-09-02 C7 通知栈   // 2026-09-02 C1：下笔一把关所有 popup（组槽/变体/stepper/主菜单/⋯）
 import { setColor, initColorPanel } from "./color-panel.ts";
 import { getExporter } from "./exporters.ts";   // 只给 __wpProbe.exportImageBytes 用
+import { initNotReadPage } from "./not-read-page.ts";   // ORA 4 工单第 7 刀：☰ 里「不认识或者读不了的数据…」
 import { initBackgroundEdit } from "./background-edit.ts";   // ORA 4 工单第 6 刀：图层面板最下面「背景」那一行的眼睛和色块
 import { session, initSession, setSessionGallery } from "./session-state.ts";   // candidate 3 · 活动文档生命周期 SSoT
 import { setDocCompositor, setDocCompositorBytes } from "./backend/doc-render.ts";
@@ -538,6 +539,7 @@ initSession(ctx);
 initImportImage(ctx);      // 图片/.ora 导入（需 late ctx：renderLayersPanel/setGalleryOpen/uniqueNameFor）
 initGalleryShell(ctx);     // 图库外壳（需 ctx.gallery + late keys）
 initCloudPickerHost(ctx);  // <wp-cloud-picker> 宿主层（需 ctx.gallery.getFolder / withBusy；三入口共用，spec 20260820）
+initNotReadPage(ctx);
 initTopbarMenu(ctx);       // 顶栏/菜单/sheet/save 触发 事件接线（需 ctx.gallery）
 initBlenderSync(ctx);      // Blender 同步面板（菜单入口 menuBlender → 自建 float panel）
 initCloudAuthUI(ctx);

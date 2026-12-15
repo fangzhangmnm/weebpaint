@@ -2528,6 +2528,14 @@ body[data-edit-locked]:not([data-mode="gallery"]) [data-op]:not([data-op="view"]
 /* 读不了的节点那一行（ORA 4 工单第 2 刀）：占着图层栈里的一个位置；不能选，所以没有手型、没有悬停底色。 */
 .layer-unreadable-row { cursor: default; border-style: dashed; border-color: color-mix(in srgb, var(--ink) 22%, transparent); }
 .layer-unreadable-row:hover { background: transparent; }
+/* ☰ 里「不认识或者读不了的数据」那一页（ORA 4 工单第 7 刀；src/not-read-page.ts）：每行两行字（名字 / 是什么、多大）+ 右边一个图标。路径没有空格，要能在任何地方断行。 */
+.not-read-hint { margin: 0; padding: 6px 14px 8px; font-size: 12px; line-height: 1.5; color: var(--ink-soft); }
+.not-read-row { display: flex; align-items: center; gap: 10px; text-align: left; }
+.not-read-row > svg { width: 16px; height: 16px; flex: none; opacity: .7; }
+.not-read-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.not-read-name { overflow-wrap: anywhere; }
+.not-read-what { font-size: 11px; line-height: 1.4; color: var(--ink-soft); overflow-wrap: anywhere; }
+.not-read-row.is-cleared .not-read-name { text-decoration: line-through; opacity: .6; }
 /* 背景那一行（ORA 4 工单第 6 刀）：最下面、和图层之间一条细线隔开；点行本身什么都不做。色块 = 背景色，没有颜色 = 对角一道斜线；正在借取色面板改色 = 色块外一圈强调色。 */
 .layer-background-row { cursor: default; margin-left: 6px; border-top: 1px solid color-mix(in srgb, var(--ink) 14%, transparent); }
 .layer-background-row:hover { background: transparent; }
