@@ -19,7 +19,7 @@ describe("ora 图层 id：正常文档写出来和以前一样（CatsUp 统筹 1
     for (const k of keys) {
       const d = await decodeOraToPainting(new Blob([readFileSync(new URL(`./fixtures/${k}`, import.meta.url))]));
       const warns = [];
-      const files = await zipUnpack(await encodeDocToOra(paintingDataToEncodeDoc(d.data ?? d), { wroteWith: "golden", warn: (m) => warns.push(m) }));
+      const files = await zipUnpack(await encodeDocToOra(paintingDataToEncodeDoc(d.data ?? d), { whenNoMergedImage: "write-transparent-placeholder", wroteWith: "golden", warn: (m) => warns.push(m) }));
       eq(new TextDecoder().decode(files["stack.xml"]), GOLDEN[k].stack, `${k}：stack.xml 一样`);
       eq(JSON.stringify(Object.keys(files).sort()), JSON.stringify(GOLDEN[k].entries), `${k}：条目名单一样`);
       eq(warns.length, 0, `${k}：warn 没响（${warns.join(" | ")}）`);

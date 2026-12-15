@@ -506,7 +506,9 @@ async function _encodeCurrentOraWithPeek(): Promise<{ bytes: Blob; peek: Blob | 
   // timelapse：drain 运动帧 + 用**同一份 merged** 现编尾帧（与 mergedimage 同刻同源；merged=null → 冻结 passthrough）。
   //   在 frozen 之后 await——层快照已同步冻结，录像编码的 await 间隙不撕存档。自愈在内，绝不 throw。
   const timelapse = await timelapseForSave(merged);
-  const bytes = await encodeDocToOra(frozen, { ...meta, mergedBytes: merged, wroteWith: WEEBPAINT_VERSION, timelapse }) as Blob;
+  // 保存（自动保存 / 崩溃快照 / 人按存）不因为显卡丢了而失败：这一处明写「知道可能没有合成图」，层数据照常落盘、预览图是全透明的占位，报一句进 console。
+  if (!merged) reportError(new Error("[save] no compositor (GL unavailable): writing a transparent mergedimage.png / thumbnail placeholder; layer data is complete"), "log");
+  const bytes = await encodeDocToOra(frozen, { ...meta, mergedBytes: merged, whenNoMergedImage: "write-transparent-placeholder", wroteWith: WEEBPAINT_VERSION, timelapse }) as Blob;
   const peek = merged ? await thumbBlobFromBytes(merged, 256) : null;
   return { bytes, peek };
 }

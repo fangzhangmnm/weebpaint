@@ -46,11 +46,15 @@ interface EncodeOpts {
     wroteWith: string;
     /** 报一句的口（有层没有可用的 id：不写 weebpaint:id、读回来自动编号；2026-11-12）。不给 = 不报。 */
     warn?: (msg: string) => void;
+    /** 合成图（调用方渲好的 straight RGBA 字节）：`mergedimage.png` 和缩略图从它出。没交（缺 / null）= 抛，除非明写了 `whenNoMergedImage`。 */
     mergedBytes?: {
         data: Uint8ClampedArray;
         w: number;
         h: number;
     } | null;
+    /** 明写「这一次可能交不出合成图，交不出时写一张全透明的占位图」（2026-12-15，三维绘制第 38 刀）。
+     *  不写这一项又没交 `mergedBytes` = 抛 —— 编码器不替调用方静默写空的预览图。交了 `mergedBytes` 时这一项不起作用。 */
+    whenNoMergedImage?: "write-transparent-placeholder";
     /** 参考目录（format 3）：路径 → 字节，原样写入；路径必须在 .weebpaint/references/ 下（不透明，codec 不解释）。 */
     referenceFiles?: Map<string, Uint8Array | Blob>;
     /** desk.Serialize() → .weebpaint/editor-state.json（desk per-doc；不向后兼容旧轨 webpaint/state.json）。

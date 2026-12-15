@@ -70,11 +70,11 @@ function buildRichPainting() {
 describe("full · 全量画作 round-trip（决定论 encode）", () => {
   it("encodeOra → open → encodeOra 逐字节；两代 exportImage 逐字节；层树/docInfo 投影相同", async () => {
     const be1 = buildRichPainting();
-    const ora1 = await be1.encodeOra();
+    const ora1 = await be1.encodeOra({ whenNoMergedImage: "write-transparent-placeholder" });
     assert(ora1.length > 10000, `全量画作有分量（${ora1.length} 字节）`);
     const { backend: be2, sidecar } = await WeebPaintBackend.open(ora1, mkInject());
     eq(sidecar.wroteWith, "v0.0.0-full", "wrote-with 戳 round-trip");
-    const ora2 = await be2.encodeOra();
+    const ora2 = await be2.encodeOra({ whenNoMergedImage: "write-transparent-placeholder" });
     assert(bytesEq(ora1, ora2), "encodeOra 两代逐字节相同（1980 epoch zip + 决定论全链）");
     eq(JSON.stringify(be2.layerTree()), JSON.stringify(be1.layerTree()), "层树投影相同（嵌套组/属性全谱）");
     eq(JSON.stringify(be2.docInfo()), JSON.stringify(be1.docInfo()), "docInfo 相同（bg 字段已全量删除——ORA 对齐拍板）");
@@ -86,7 +86,7 @@ describe("full · 全量画作 round-trip（决定论 encode）", () => {
 
   it("同一构建脚本两次 → ora 逐字节相同（构建路径决定论，ADR-0009 全链）", async () => {
     const a = buildRichPainting(), b = buildRichPainting();
-    const oa = await a.encodeOra(), ob = await b.encodeOra();
+    const oa = await a.encodeOra({ whenNoMergedImage: "write-transparent-placeholder" }), ob = await b.encodeOra({ whenNoMergedImage: "write-transparent-placeholder" });
     assert(bytesEq(oa, ob), "同脚本 → 同字节");
     a.dispose(); b.dispose();
   });

@@ -22,6 +22,26 @@ const mkDoc = (w, h) => ({
   }],
 });
 
+describe("ORA 编码器没拿到合成图时报出来（三维绘制第 38 刀，2026-12-15）", () => {
+  it("没交 mergedBytes、也没明写 whenNoMergedImage = 抛，不写全透明的预览图", async () => {
+    let err = null; try { await encodeDocToOra(mkDoc(4, 1), { wroteWith: "v-test" }); } catch (e) { err = e; }
+    assert(err && /no merged image/.test(String(err.message)), "throws, names the missing merged image");
+    err = null; try { await encodeDocToOra(mkDoc(4, 1), { wroteWith: "v-test", mergedBytes: null }); } catch (e) { err = e; }
+    assert(err, "mergedBytes: null (compositor unavailable) throws as well");
+  });
+  it("明写 whenNoMergedImage = 写全透明的占位；交了 mergedBytes 时照交的写", async () => {
+    const w = 4, h = 1;
+    const placeholder = await decodePngToBytes(await zipReadEntry(
+      await encodeDocToOra(mkDoc(w, h), { wroteWith: "v-test", whenNoMergedImage: "write-transparent-placeholder" }), "mergedimage.png"));
+    eq(placeholder.w, w); eq(placeholder.h, h);
+    assert(placeholder.data.every((v) => v === 0), "placeholder is fully transparent");
+    const merged = new Uint8ClampedArray(w * h * 4); merged.set([200, 30, 10, 255], 0);
+    const real = await decodePngToBytes(await zipReadEntry(
+      await encodeDocToOra(mkDoc(w, h), { wroteWith: "v-test", mergedBytes: { data: merged, w, h }, whenNoMergedImage: "write-transparent-placeholder" }), "mergedimage.png"));
+    eq([...real.data.slice(0, 4)].join(","), "200,30,10,255");
+  });
+});
+
 describe("defringe 路径对账（#3）", () => {
   it("现状：.ora mergedimage.png 不 defringe——α=0 像素 RGB 原样（0），不回填边缘色", async () => {
     const w = 4, h = 1;

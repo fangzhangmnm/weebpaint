@@ -33,7 +33,7 @@ async function readDeck(dec) {
 async function rewrite(dec, deck) {
   desk.reset(); if (dec._editorState != null) desk.Unserialize(dec._editorState);
   const timelapse = dec._timelapseJson ? { json: dec._timelapseJson, mp4: dec._timelapseMp4 ?? new Uint8Array(0) } : null;
-  return encodeDocToOra(paintingDataToEncodeDoc(dec.data), { wroteWith: "v-test", desk: desk.Serialize(), referenceFiles: encodeDeck(deck.snapshot(), { app: "weebpaint" }), timelapse });
+  return encodeDocToOra(paintingDataToEncodeDoc(dec.data), { whenNoMergedImage: "write-transparent-placeholder", wroteWith: "v-test", desk: desk.Serialize(), referenceFiles: encodeDeck(deck.snapshot(), { app: "weebpaint" }), timelapse });
 }
 const cardSummary = async (deck) => Promise.all(deck.cards().map(async (c) => ({ kind: c.kind, vp: c.vp, bytes: c.bytes ? joined(new Uint8Array(await c.bytes.arrayBuffer())) : null })));
 const pixels = (dec) => dec.data.nodes.map((n) => n.pixels ? `${n.id}@${n.pixels.rect.x},${n.pixels.rect.y}:${joined(n.pixels.bytes)}` : `${n.id}:blank`);
@@ -189,7 +189,7 @@ describe("冻结样本 · 第二层的理由（2026-10-21 审计第 1 / 6 条）
     let err = null;
     try { await decodeDeck({ app: "weebpaint", knownKinds: ["image", "live"], getFile: (p) => { const b = dec._referenceFiles.get(p); return b ? new Blob([b], { type: mimeForName(p) }) : null; } }); } catch (e) { err = e; }
     assert(err && err.name === "DeckManifestTooNewError", String(err));
-    const saved = await encodeDocToOra(paintingDataToEncodeDoc(dec.data), { wroteWith: "v-test", desk: {}, referenceFiles: dec._referenceFiles });   // 壳层 collectReferenceFilesForSave 带着的就是 _referenceFiles
+    const saved = await encodeDocToOra(paintingDataToEncodeDoc(dec.data), { whenNoMergedImage: "write-transparent-placeholder", wroteWith: "v-test", desk: {}, referenceFiles: dec._referenceFiles });   // 壳层 collectReferenceFilesForSave 带着的就是 _referenceFiles
     const b = await zipUnpack(saved);
     eq(joined(b[REFERENCES_MANIFEST]), joined(dec._referenceFiles.get(REFERENCES_MANIFEST)));
   });
@@ -296,7 +296,7 @@ describe("冻结样本 · 未来版本写的（家族格式版本纪律 F-69 护
     base.pixels.bytes.set([0, 255, 0, 255], i);
     // 存
     const saved = await encodeDocToOra(paintingDataToEncodeDoc(dec.data), {
-      wroteWith: "v-test", desk: desk.Serialize(), referenceFiles: encodeDeck(deck.snapshot(), { app: "weebpaint" }),
+      whenNoMergedImage: "write-transparent-placeholder", wroteWith: "v-test", desk: desk.Serialize(), referenceFiles: encodeDeck(deck.snapshot(), { app: "weebpaint" }),
       timelapse: tl.serializeForSave(null, 4, 4), extraEntries: dec._extraEntries,
     });
     // 再读
@@ -330,14 +330,14 @@ describe("冻结样本 · 未来版本写的（家族格式版本纪律 F-69 护
     let err = null; desk.reset();
     try { desk.Unserialize(dec._editorState); } catch (e) { err = e; }
     assert(err instanceof FormatTooNewError, String(err)); eq(err.component, "desk");
-    const saved = await encodeDocToOra(paintingDataToEncodeDoc(dec.data), { wroteWith: "v-test", desk: dec._editorStateBytes });
+    const saved = await encodeDocToOra(paintingDataToEncodeDoc(dec.data), { whenNoMergedImage: "write-transparent-placeholder", wroteWith: "v-test", desk: dec._editorStateBytes });
     eq(joined(await entry(saved, ".weebpaint/editor-state.json")), joined(dec._editorStateBytes));
   });
 
   it("无头 backend（MCP 存盘路径）：open 的 sidecar 整份递回 encodeOra = desk / 录像 / 参考 / 未知 entry 全部原样", async () => {
     const bytes = new Uint8Array(readFileSync(new URL("synthetic/future-minor/all-parts.ora", FIX)));
     const { backend, sidecar } = await WeebPaintBackend.open(bytes, { appVersion: "v-test" });
-    const out = await backend.encodeOra({ editorSidecar: sidecar.editorStateBytes, referenceFiles: sidecar.referenceFiles, timelapse: sidecar.timelapse, extraEntries: sidecar.extraEntries });
+    const out = await backend.encodeOra({ whenNoMergedImage: "write-transparent-placeholder", editorSidecar: sidecar.editorStateBytes, referenceFiles: sidecar.referenceFiles, timelapse: sidecar.timelapse, extraEntries: sidecar.extraEntries });
     const a = await zipUnpack(new Blob([bytes])), b = await zipUnpack(new Blob([out]));
     for (const p of [".weebpaint/editor-state.json", ".weebpaint/timelapse.json", REFERENCES_MANIFEST, `${REFERENCES_DIR}/r0.png`, ".weebpaint/future-notes.json"]) {
       assert(b[p], `missing ${p}`); eq(joined(b[p]), joined(a[p]), p);

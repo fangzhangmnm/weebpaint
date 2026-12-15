@@ -120,7 +120,11 @@ interface EncodeOpts {
   wroteWith: string;   // stack.xml weebpaint:wrote-with 版本戳（壳传 WEEBPAINT_VERSION；backend 装配传注入的 appVersion）
   /** 报一句的口（有层没有可用的 id：不写 weebpaint:id、读回来自动编号；2026-11-12）。不给 = 不报。 */
   warn?: (msg: string) => void;
-  mergedBytes?: { data: Uint8ClampedArray; w: number; h: number } | null;   // S9/C3：调用方渲好的合成字节（GL renderNodesToBytes）；缺省=透明占位
+  /** 合成图（调用方渲好的 straight RGBA 字节）：`mergedimage.png` 和缩略图从它出。没交（缺 / null）= 抛，除非明写了 `whenNoMergedImage`。 */
+  mergedBytes?: { data: Uint8ClampedArray; w: number; h: number } | null;
+  /** 明写「这一次可能交不出合成图，交不出时写一张全透明的占位图」（2026-12-15，三维绘制第 38 刀）。
+   *  不写这一项又没交 `mergedBytes` = 抛 —— 编码器不替调用方静默写空的预览图。交了 `mergedBytes` 时这一项不起作用。 */
+  whenNoMergedImage?: "write-transparent-placeholder";
   /** 参考目录（format 3）：路径 → 字节，原样写入；路径必须在 .weebpaint/references/ 下（不透明，codec 不解释）。 */
   referenceFiles?: Map<string, Uint8Array | Blob>;
   /** desk.Serialize() → .weebpaint/editor-state.json（desk per-doc；不向后兼容旧轨 webpaint/state.json）。
@@ -206,7 +210,10 @@ async function renderThumbnailAdaptive(merged: { data: Uint8ClampedArray; w: num
  */
 export async function encodeDocToOra(doc: EncodeDoc, opts: EncodeOpts) {
   // S9：merged 由调用方渲入（opts.mergedBytes，GL 合成字节、与 display 同源；v134 约定保 alpha 不涂底）。
-  //   缺省（node 测试 / GL lost 的 autosave 兜底）= 透明占位——层数据完整，mergedimage 只是预览件。
+  //   没交 = 抛；调用方明写 whenNoMergedImage 才写全透明的占位图（层数据完整，mergedimage 只是预览件）。
+  if (!opts.mergedBytes && opts.whenNoMergedImage !== "write-transparent-placeholder") {
+    throw new Error("encodeDocToOra: no merged image given (opts.mergedBytes). Pass the composited bytes, or state whenNoMergedImage: \"write-transparent-placeholder\" explicitly to write a fully transparent mergedimage.png and thumbnail.");
+  }
   const merged = opts.mergedBytes
     ?? { data: new Uint8ClampedArray(doc.width * doc.height * 4), w: doc.width, h: doc.height };
   const mergedPng = await encodePngFromBytes(merged.data, merged.w, merged.h);

@@ -110,6 +110,8 @@ export declare class WeebPaintBackend implements WeebPaintBackendInterface {
             path: string;
             bytes: Uint8Array;
         }[];
+        /** 合成面缺席（没有 GL、也没注入软合成）时写全透明的占位合成图；不写这一项 = 抛（见 ora.ts EncodeOpts）。 */
+        whenNoMergedImage?: "write-transparent-placeholder";
     }): Promise<Uint8Array>;
     exportImage(fmt: "png" | "jpg"): Promise<Uint8Array>;
     docInfo(): BackendDocInfo;

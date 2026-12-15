@@ -71,10 +71,10 @@ describe("weebpaint-backend · encode↔open 逐字节 round-trip（无 GL）", 
     const t = b1.wp2.begin("test-paint");
     b1.wp2.layerTiles.putRegion(add.id, 3, 4, 2, 2, new Uint8ClampedArray([9, 8, 7, 255, 1, 2, 3, 255, 4, 5, 6, 255, 250, 250, 250, 128]));
     t.commit();
-    const bytes1 = await b1.encodeOra();
+    const bytes1 = await b1.encodeOra({ whenNoMergedImage: "write-transparent-placeholder" });
     const { backend: b2, sidecar } = await WeebPaintBackend.open(bytes1, INJ);
     eq(sidecar.wroteWith, "v0.0.0-test", "wrote-with 戳注入生效");
-    const bytes2 = await b2.encodeOra();
+    const bytes2 = await b2.encodeOra({ whenNoMergedImage: "write-transparent-placeholder" });
     assert(bytesEq(bytes1, bytes2), `round-trip 字节漂移（${bytes1.length} vs ${bytes2.length}）`);
     // 树/属性投影同形
     eq(JSON.stringify(b2.layerTree()), JSON.stringify(b1.layerTree()));
@@ -84,7 +84,7 @@ describe("weebpaint-backend · encode↔open 逐字节 round-trip（无 GL）", 
   it("open → 指令 → undo → encodeOra == 原字节（C7 验收判据）", async () => await withNoGL(async () => {
     const b1 = WeebPaintBackend.blank({ width: 32, height: 32 }, INJ);
     b1.layerAdd("A");
-    const bytes1 = await b1.encodeOra();
+    const bytes1 = await b1.encodeOra({ whenNoMergedImage: "write-transparent-placeholder" });
     const { backend: b2 } = await WeebPaintBackend.open(bytes1, INJ);
     // 指令批：结构 + 属性 + 像素令牌写
     const r = b2.layerAdd("扰动层"); assert(r.ok);
@@ -95,14 +95,14 @@ describe("weebpaint-backend · encode↔open 逐字节 round-trip（无 GL）", 
     assert(b2.isDirty(), "改动后脏");
     // 全撤
     while (b2.canUndo()) b2.undo();
-    const bytes2 = await b2.encodeOra();
+    const bytes2 = await b2.encodeOra({ whenNoMergedImage: "write-transparent-placeholder" });
     assert(bytesEq(bytes1, bytes2), "undo 干净后 encode 必须逐字节回到原样");
     b1.dispose(); b2.dispose();
   }));
 
   it("encodeOra sidecar 透传：editorSidecar → .weebpaint/editor-state.json → open 解回", async () => {
     const b1 = WeebPaintBackend.blank({ width: 16, height: 16 }, INJ);
-    const bytes = await b1.encodeOra({ editorSidecar: { toolDials: { brush: 42 }, shellVer: "t1" } });
+    const bytes = await b1.encodeOra({ whenNoMergedImage: "write-transparent-placeholder", editorSidecar: { toolDials: { brush: 42 }, shellVer: "t1" } });
     const { backend: b2, sidecar } = await WeebPaintBackend.open(bytes, INJ);
     eq(JSON.stringify(sidecar.editorState), JSON.stringify({ toolDials: { brush: 42 }, shellVer: "t1" }), "sidecar 原样往返（backend 不解释）");
     b1.dispose(); b2.dispose();

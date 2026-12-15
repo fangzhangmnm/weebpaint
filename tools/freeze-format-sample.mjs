@@ -49,7 +49,7 @@ async function write(name, blob) {
 // plain：没有参考、没有录像；desk 改两个非默认值（导出格式 / 底色）
 desk.reset();
 desk.export.format = "jpg"; desk.export.bg = "#ffffff"; desk.export.upscale = 4;   // desk 1.1.0 起：导出放大倍数（顶层键 exportUpscale）
-await write("plain.ora", await encodeDocToOra(doc(), { wroteWith: WEEBPAINT_VERSION, desk: desk.Serialize() }));
+await write("plain.ora", await encodeDocToOra(doc(), { whenNoMergedImage: "write-transparent-placeholder", wroteWith: WEEBPAINT_VERSION, desk: desk.Serialize() }));
 
 // references-live-timelapse：参考窗开着 + 三张卡（图片 / 画布小窗 / 图片，当前第三张）+ 录像 json（合法的 v1 形状）+ mp4 桩字节
 desk.reset();
@@ -63,5 +63,5 @@ deck.select(2);
 const tl = new TimelapseDocState();
 tl.startRecording({ aspectW: 16, aspectH: 9, longEdge: 1080 });
 const timelapse = { json: tl.toJson(0), mp4: MP4_STUB };   // 真写入器的 json（拍子 v / minor / patch）；mp4 桩字节只验原样带回
-await write("references-live-timelapse.ora", await encodeDocToOra(doc(), { wroteWith: WEEBPAINT_VERSION, desk: desk.Serialize(), referenceFiles: encodeDeck(deck.snapshot(), { app: "weebpaint" }), timelapse }));
+await write("references-live-timelapse.ora", await encodeDocToOra(doc(), { whenNoMergedImage: "write-transparent-placeholder", wroteWith: WEEBPAINT_VERSION, desk: desk.Serialize(), referenceFiles: encodeDeck(deck.snapshot(), { app: "weebpaint" }), timelapse }));
 console.log(`writer = ${WEEBPAINT_VERSION}; now add a row to test/fixtures/format/README.md`);

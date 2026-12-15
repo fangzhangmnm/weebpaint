@@ -43,7 +43,7 @@ describe("参考目录 · ora 契约（format 3）", () => {
       [`${D}/r1.holo`, bytesOf([4, 4])],        // 未来种类：codec 不认识也照带
       [`${D}/r2.png`, bytesOf([9, 8, 7, 6])],
     ]);
-    const blob = await encodeDocToOra(mkDoc(), { wroteWith: "v-test", referenceFiles });
+    const blob = await encodeDocToOra(mkDoc(), { whenNoMergedImage: "write-transparent-placeholder", wroteWith: "v-test", referenceFiles });
     const bytes = new Uint8Array(await blob.arrayBuffer());
     assert(nameOffset(bytes, `${D}/manifest.json`) > 0 && nameOffset(bytes, `${D}/manifest.json`) < nameOffset(bytes, `${D}/r0.jpg`), "manifest 在字节文件之前");
     assert(nameOffset(bytes, `${D}/r2.png`) < nameOffset(bytes, "Thumbnails/thumbnail.png"), "references 必须排在 thumbnail 之前");
@@ -58,23 +58,23 @@ describe("参考目录 · ora 契约（format 3）", () => {
   });
 
   it("没有参考 → 空表（不是 undefined）；Blob 和 Uint8Array 都收", async () => {
-    const dec0 = await decodeOraToPainting(await encodeDocToOra(mkDoc(), { wroteWith: "v-test" }));
+    const dec0 = await decodeOraToPainting(await encodeDocToOra(mkDoc(), { whenNoMergedImage: "write-transparent-placeholder", wroteWith: "v-test" }));
     eq(dec0._referenceFiles.size, 0);
     const referenceFiles = new Map([[`${D}/r0.jpg`, new Blob([bytesOf([5, 5])])]]);
-    const dec1 = await decodeOraToPainting(await encodeDocToOra(mkDoc(), { wroteWith: "v-test", referenceFiles }));
+    const dec1 = await decodeOraToPainting(await encodeDocToOra(mkDoc(), { whenNoMergedImage: "write-transparent-placeholder", wroteWith: "v-test", referenceFiles }));
     eq(joined(dec1._referenceFiles.get(`${D}/r0.jpg`)), "5,5");
   });
 
   it("目录外的路径响亮拒绝（codec 只认 .weebpaint/references/ 下）", async () => {
     let msg = "";
-    try { await encodeDocToOra(mkDoc(), { wroteWith: "v-test", referenceFiles: new Map([["weebpaint/reference.png", bytesOf([1])]]) }); }
+    try { await encodeDocToOra(mkDoc(), { whenNoMergedImage: "write-transparent-placeholder", wroteWith: "v-test", referenceFiles: new Map([["weebpaint/reference.png", bytesOf([1])]]) }); }
     catch (e) { msg = String(e.message); }
     assert(msg.includes("outside"), `应当拒绝，实得：${msg}`);
   });
 
   it("非点 weebpaint/ 停写：新保存文件里一个非点 weebpaint/ entry 都没有", async () => {
     const referenceFiles = new Map([[`${D}/r0.jpg`, bytesOf([1])]]);
-    const blob = await encodeDocToOra(mkDoc(), { wroteWith: "v-test", referenceFiles });
+    const blob = await encodeDocToOra(mkDoc(), { whenNoMergedImage: "write-transparent-placeholder", wroteWith: "v-test", referenceFiles });
     const files = await zipUnpack(blob);
     for (const path of Object.keys(files)) assert(!path.startsWith("weebpaint/"), `非点 weebpaint/ 已停写，发现：${path}`);
   });

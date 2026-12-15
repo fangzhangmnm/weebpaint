@@ -48,7 +48,7 @@ describe("ora · 改名双读（新写旧读）", () => {
     const desk = { toolDials: { pen: 1 }, marker: "dual-read" };
     const refBytes = new Uint8Array([137, 80, 78, 71, 1, 2, 3]);   // 伪 PNG 字节（decode 只包 Blob 不解码）
     const blob = await encodeDocToOra(mkDoc(), {
-      wroteWith: "v0.9.35-2026-08-20",
+      whenNoMergedImage: "write-transparent-placeholder", wroteWith: "v0.9.35-2026-08-20",
       desk,
       referenceImage: new Blob([refBytes], { type: "image/png" }),
       timelapse: { json: JSON.stringify({ enabled: true }), mp4: new Uint8Array(0) },
@@ -77,7 +77,7 @@ describe("ora · 改名双读（新写旧读）", () => {
   });
 
   it("新写端产物零旧名 + format 戳在场（拼写一致性红线）", async () => {
-    const blob = await encodeDocToOra(mkDoc(), { wroteWith: "v0.10.0-test", desk: { a: 1 } });
+    const blob = await encodeDocToOra(mkDoc(), { whenNoMergedImage: "write-transparent-placeholder", wroteWith: "v0.10.0-test", desk: { a: 1 } });
     const files = await zipUnpack(blob);
     for (const path of Object.keys(files)) {
       assert(!/(^|\.)webpaint\//.test(path), `entry 路径无旧名：${path}`);

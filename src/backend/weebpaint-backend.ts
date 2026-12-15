@@ -245,15 +245,18 @@ export class WeebPaintBackend implements WeebPaintBackendInterface {
   // ── 字节面 ──
 
   async encodeOra(opts: { editorSidecar?: object | Uint8Array; referenceFiles?: { path: string; bytes: Uint8Array }[];
-                          timelapse?: { json: string; mp4: Uint8Array } | null; extraEntries?: { path: string; bytes: Uint8Array }[] } = {}): Promise<Uint8Array> {
+                          timelapse?: { json: string; mp4: Uint8Array } | null; extraEntries?: { path: string; bytes: Uint8Array }[];
+                          /** 合成面缺席（没有 GL、也没注入软合成）时写全透明的占位合成图；不写这一项 = 抛（见 ora.ts EncodeOpts）。 */
+                          whenNoMergedImage?: "write-transparent-placeholder" } = {}): Promise<Uint8Array> {
     this._guard();
-    // merged 合成（mergedimage/缩略图）：合成面可用则渲（per-tenant 注入，缺省全局接缝），GL 缺席 →
-    // null → 透明占位（层数据完整，mergedimage 只是预览件——与 autosave GL-lost 兜底同语义）。
+    // merged 合成（mergedimage/缩略图）：合成面可用则渲（per-tenant 注入，缺省全局接缝）；合成面缺席 →
+    // null → 编码器抛，除非调用方明写 whenNoMergedImage（透明占位；层数据完整，mergedimage 只是预览件）。
     const merged = this._compositor(this._view.layers, this._view.width, this._view.height);
     const frozen = paintingDataToEncodeDoc(this._wp2.exportData());
     const blob = await encodeDocToOra(frozen, {
       wroteWith: this._inject.appVersion ?? "",
       mergedBytes: merged,
+      whenNoMergedImage: opts.whenNoMergedImage,
       desk: opts.editorSidecar,
       referenceFiles: opts.referenceFiles ? new Map(opts.referenceFiles.map((f) => [f.path, f.bytes])) : undefined,
       timelapse: opts.timelapse,

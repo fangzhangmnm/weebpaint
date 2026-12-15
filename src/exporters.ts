@@ -21,6 +21,7 @@
 import { t } from "./i18n/index.ts";
 import { makeRegistry } from "./registry.ts";
 import { encodeDocToOra } from "./backend/ora.ts";
+import { renderNodesToBytes } from "./backend/doc-render.ts";
 import { WEEBPAINT_VERSION } from "./version.ts";
 import { renderDocToImageBlob } from "./session.ts";
 import type { PaintingView } from "./backend/workpiece/painting-view.ts";
@@ -71,7 +72,8 @@ registerExporter({
   //   （store 的 ZipFile.getEncryptedBlob）原样导出 at-rest 密文容器，落地名 <名>.ora.zip。
   //   所以这条路径只会被明文作品走到。
   encode: async (doc) => {
-    return await encodeDocToOra(doc, { wroteWith: WEEBPAINT_VERSION });
+    // 导出给别的程序的 .ora 带真的合成图（以前这里没交，写出去的预览图是全透明的）；显卡不可用 = 编码器抛、导出失败并报出来。
+    return await encodeDocToOra(doc, { wroteWith: WEEBPAINT_VERSION, mergedBytes: renderNodesToBytes(doc.layers as unknown[], doc.width, doc.height) });
   },
 });
 registerExporter({

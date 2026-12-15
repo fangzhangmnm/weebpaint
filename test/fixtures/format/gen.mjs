@@ -58,18 +58,18 @@ async function realV2() {
   ] };
   const references = [new Blob([JPEG_STUB], { type: "image/jpeg" }), null, new Blob([PNG_STUB], { type: "image/png" })];
   const timelapse = { json: JSON.stringify({ v: 1, settings: { on: true }, n: 3 }), mp4: MP4_STUB };
-  const full = await encodeDocToOra(doc(), { wroteWith: WROTE_WITH, desk: desk.Serialize(), references, timelapse });
+  const full = await encodeDocToOra(doc(), { whenNoMergedImage: "write-transparent-placeholder", wroteWith: WROTE_WITH, desk: desk.Serialize(), references, timelapse });
   out("real/v2/references-live-timelapse.ora", new Uint8Array(await full.arrayBuffer()));
 
   desk.reset?.();
-  const plain = await encodeDocToOra(doc(), { wroteWith: WROTE_WITH, desk: desk.Serialize() });
+  const plain = await encodeDocToOra(doc(), { whenNoMergedImage: "write-transparent-placeholder", wroteWith: WROTE_WITH, desk: desk.Serialize() });
   out("real/v2/plain.ora", new Uint8Array(await plain.arrayBuffer()));
 }
 
 // ---- synthetic：旧布局（按 ora.ts 读端路由表拼）----
 async function synthetic() {
   desk.reset?.();
-  const base = await encodeDocToOra(doc(), { wroteWith: WROTE_WITH, desk: desk.Serialize() });
+  const base = await encodeDocToOra(doc(), { whenNoMergedImage: "write-transparent-placeholder", wroteWith: WROTE_WITH, desk: desk.Serialize() });
   const files = await zipUnpack(base);
   const entriesOf = (f) => Object.entries(f).map(([p, data]) => ({ path: p, data }));
   const dec = new TextDecoder(), enc = new TextEncoder();

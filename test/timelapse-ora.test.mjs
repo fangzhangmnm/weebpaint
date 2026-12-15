@@ -43,7 +43,7 @@ describe("timelapse · ora 集成", () => {
     st.pushMotionSample({ bytes: nalu(1), key: true }, FAKE_AVCC);
     const saved = st.serializeForSave({ bytes: nalu(9), key: true }, 512, 512);
 
-    const blob = await encodeDocToOra(mkDoc(), { wroteWith: "v-test", timelapse: saved });
+    const blob = await encodeDocToOra(mkDoc(), { whenNoMergedImage: "write-transparent-placeholder", wroteWith: "v-test", timelapse: saved });
     const bytes = await blobBytes(blob);
 
     // format 2（0830 布局拍板）：mp4 与 json 团圆同住 .weebpaint/（根目录路径停写，读端兜底旧根）。
@@ -69,7 +69,7 @@ describe("timelapse · ora 集成", () => {
     const st = new TimelapseDocState();
     st.startRecording({ aspectW: 4, aspectH: 3, longEdge: 256 });
     const saved = st.serializeForSave(null, 256, 192);   // 无 tail 无 avcC → 只 json
-    const blob = await encodeDocToOra(mkDoc(), { wroteWith: "v-test", timelapse: saved });
+    const blob = await encodeDocToOra(mkDoc(), { whenNoMergedImage: "write-transparent-placeholder", wroteWith: "v-test", timelapse: saved });
     const bytes = await blobBytes(blob);
     eq(nameOffset(bytes, "timelapse.mp4"), -1);
     assert(nameOffset(bytes, ".weebpaint/timelapse.json") > 0, "json 应在");
@@ -88,7 +88,7 @@ describe("timelapse · ora 集成", () => {
     st.startRecording({ aspectW: 1, aspectH: 1, longEdge: 512 });
     st.pushMotionSample({ bytes: nalu(1), key: true }, FAKE_AVCC);
     const saved1 = st.serializeForSave({ bytes: nalu(9), key: true }, 512, 512);
-    const blob1 = await encodeDocToOra(mkDoc(), { wroteWith: "v-test", timelapse: saved1 });
+    const blob1 = await encodeDocToOra(mkDoc(), { whenNoMergedImage: "write-transparent-placeholder", wroteWith: "v-test", timelapse: saved1 });
     const dec1 = await decodeOraToPainting(blob1);
     const back = TimelapseDocState.restore(dec1._timelapseJson ?? null, dec1._timelapseMp4 ?? null);
     eq(back.restoreIssue, null);
@@ -96,7 +96,7 @@ describe("timelapse · ora 集成", () => {
     back.pushMotionSample({ bytes: nalu(2), key: false });   // 续录两帧
     back.pushMotionSample({ bytes: nalu(3), key: false });
     const saved2 = back.serializeForSave({ bytes: nalu(9), key: true }, 512, 512);
-    const blob2 = await encodeDocToOra(mkDoc(), { wroteWith: "v-test", timelapse: saved2 });
+    const blob2 = await encodeDocToOra(mkDoc(), { whenNoMergedImage: "write-transparent-placeholder", wroteWith: "v-test", timelapse: saved2 });
     const dec2 = await decodeOraToPainting(blob2);
     const back2 = TimelapseDocState.restore(dec2._timelapseJson ?? null, dec2._timelapseMp4 ?? null);
     eq(back2.restoreIssue, null);
@@ -105,7 +105,7 @@ describe("timelapse · ora 集成", () => {
   });
 
   it("无录像文档：一个 timelapse entry 都不写（存量画作字节形状零变化）", async () => {
-    const blob = await encodeDocToOra(mkDoc(), { wroteWith: "v-test", timelapse: null });
+    const blob = await encodeDocToOra(mkDoc(), { whenNoMergedImage: "write-transparent-placeholder", wroteWith: "v-test", timelapse: null });
     const bytes = await blobBytes(blob);
     eq(nameOffset(bytes, "timelapse"), -1);
     const dec = await decodeOraToPainting(blob);

@@ -47,7 +47,7 @@ const PNG_STUB = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 9, 9, 9]);
 /** 当前写入器写 → 解成 entry 表 → patch(files) 改 → 按原顺序重打（缩略图垫尾）。 */
 async function forge(rel, opts, patch) {
   if (skip.has(rel)) return;
-  const files = await zipUnpack(await encodeDocToOra(doc(), { wroteWith: "v9.9.9-future", ...opts }));
+  const files = await zipUnpack(await encodeDocToOra(doc(), { whenNoMergedImage: "write-transparent-placeholder", wroteWith: "v9.9.9-future", ...opts }));
   patch(files);
   const order = Object.keys(files).filter((p) => p !== "Thumbnails/thumbnail.png");
   const entries = [...order, "Thumbnails/thumbnail.png"].filter((p) => p in files).map((p) => ({ path: p, data: files[p] }));

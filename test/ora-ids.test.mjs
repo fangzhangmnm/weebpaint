@@ -53,7 +53,7 @@ describe(".ora 里图层的 id（CatsUp 统筹 11-12）", () => {
     const leaf = (id, name, r) => ({ ...(id === "absent" ? {} : { id }), name, visible: true, opacity: 1, mode: "source-over", clippingMask: false, lockAlpha: false, pixels: { rect: { x: 0, y: 0, w: W, h: H }, bytes: px(r) } });
     const data = { width: W, height: H, nodes: [leaf("absent", "甲", 10), leaf(NaN, "乙", 20), leaf(5, "丙", 30), { name: "组", visible: true, opacity: 1, mode: "pass-through", clippingMask: false, children: [leaf(undefined, "丁", 40)] }] };
     const warns = [];
-    const bytes = await toBytes(await encodeDocToOra(paintingDataToEncodeDoc(data), { wroteWith: "test", warn: (m) => warns.push(m) }));
+    const bytes = await toBytes(await encodeDocToOra(paintingDataToEncodeDoc(data), { whenNoMergedImage: "write-transparent-placeholder", wroteWith: "test", warn: (m) => warns.push(m) }));
     const xml = await stackOf(bytes);
     assert(!/undefined|NaN/.test(xml), "stack.xml 里没有 undefined / NaN");
     assert(!xml.includes('weebpaint:active="true"') && !xml.includes('weebpaint:reference="true"'), "没有 activeId / referenceLayerId 时谁都不是选中 / 参考（以前没 id 的那层会被标成选中）");
@@ -69,7 +69,7 @@ describe(".ora 里图层的 id（CatsUp 统筹 11-12）", () => {
     const W = 4, H = 4, px = (r) => { const u = new Uint8ClampedArray(W * H * 4); for (let i = 0; i < W * H; i++) { u[4 * i] = r; u[4 * i + 3] = 255; } return u; };
     const leaf = (id, name, r) => ({ id, name, visible: true, opacity: 1, mode: "source-over", clippingMask: false, lockAlpha: false, pixels: { rect: { x: 0, y: 0, w: W, h: H }, bytes: px(r) } });
     const data = { width: W, height: H, activeId: 2, nodes: [leaf(1, "甲", 10), leaf(2, "乙", 20), { id: 7, name: "组", visible: true, opacity: 1, mode: "pass-through", clippingMask: false, children: [leaf(8, "丁", 40)] }] };
-    const good = await toBytes(await encodeDocToOra(paintingDataToEncodeDoc(data), { wroteWith: "test" }));
+    const good = await toBytes(await encodeDocToOra(paintingDataToEncodeDoc(data), { whenNoMergedImage: "write-transparent-placeholder", wroteWith: "test" }));
     const files = await zipUnpack(new Blob([good]));
     // 改 stack.xml：乙的 id 改成 1（和甲重复），丁的 id 改成 7（和组重复）；像素文件名不动（还是各自的 src）
     const xml = txt(files["stack.xml"]).replace('weebpaint:id="2"', 'weebpaint:id="1"').replace('weebpaint:id="8"', 'weebpaint:id="7"');
@@ -87,7 +87,7 @@ describe(".ora 里图层的 id（CatsUp 统筹 11-12）", () => {
     const leaf = (id, name, r) => ({ id, name, visible: true, opacity: 1, mode: "source-over", clippingMask: false, lockAlpha: false, pixels: { rect: { x: 0, y: 0, w: W, h: H }, bytes: px(r) } });
     const data = { width: W, height: H, activeId: 3, nodes: [leaf(3, "甲", 10), leaf(3, "乙", 20), { id: 5, name: "组", visible: true, opacity: 1, mode: "pass-through", clippingMask: false, children: [leaf(5, "丁", 40)] }] };
     const warns = [];
-    const bytes = await toBytes(await encodeDocToOra(paintingDataToEncodeDoc(data), { wroteWith: "test", warn: (m) => warns.push(m) }));
+    const bytes = await toBytes(await encodeDocToOra(paintingDataToEncodeDoc(data), { whenNoMergedImage: "write-transparent-placeholder", wroteWith: "test", warn: (m) => warns.push(m) }));
     const files = await zipUnpack(new Blob([bytes])), names = Object.keys(files).filter((n) => n.startsWith("data/"));
     eq(names.length, 3, `三片叶各存一个像素文件（${names.join(",")}）`);
     eq(warns.length, 2, `重复的两个各报一句：${warns.join(" | ")}`);
@@ -103,13 +103,13 @@ describe(".ora 里图层的 id（CatsUp 统筹 11-12）", () => {
     // 造一份「叶列表和层树不是同一批对象」的文档：layers 里是甲，但 encodeDocToOra 走叶时拿到的是一个层树里没有的对象（模拟两边走法对不上）
     let n = 0;
     const doc = { width: W, height: H, activeId: 1, referenceLayerId: null, get layers() { n++; return n === 1 ? [leafA] : [{ ...leafA, name: "层树里没有的那一片" }]; } };
-    let err = null; try { await encodeDocToOra(doc, { wroteWith: "test" }); } catch (e) { err = e; }
+    let err = null; try { await encodeDocToOra(doc, { whenNoMergedImage: "write-transparent-placeholder", wroteWith: "test" }); } catch (e) { err = e; }
     assert(err instanceof Error && /no pixel path/.test(err.message) && /层树里没有的那一片|甲/.test(err.message), `抛、说是哪一层（${String(err)}）`);
   });
   it("画画软件自己的路：存出来的每一层、每个组都带 weebpaint:id（调用的人该传 id，靠这条钉）", async () => {
     const be = WeebPaintBackend.blank({ width: 16, height: 16 }, { appVersion: "v0.0.0-test" });
     be.layerAdd("二"); be.layerAdd("三");
-    const bytes = await be.encodeOra({});
+    const bytes = await be.encodeOra({ whenNoMergedImage: "write-transparent-placeholder" });
     const xml = await stackOf(bytes), els = [...xml.matchAll(/<(layer|stack)\b[^>]*>/g)].map((m) => m[0]).filter((t) => !t.includes('name="root"'));
     assert(els.length >= 3, `有几层（${els.length}）`);
     for (const t of els) assert(/weebpaint:id="\d+"/.test(t), `每一个都带 id：${t.slice(0, 80)}`);
