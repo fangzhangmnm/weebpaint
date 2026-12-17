@@ -182,6 +182,8 @@ export declare class WeebPaintBackend implements WeebPaintBackendInterface {
     private _requireFilter;
     filterBegin(leafId: number, filterId: string): FilterSessionId;
     filterSetParams(id: FilterSessionId, params: Record<string, unknown>): void;
+    /** perPixel 的滤镜落层：只走这个图层真有的图块。令牌开着，读到的就是 begin 时的样子。 */
+    private _bakeTiles;
     filterCommit(id: FilterSessionId): boolean;
     filterCancel(id: FilterSessionId): void;
     onChange(cb: (ev: BackendChangeEvent) => void): () => void;
