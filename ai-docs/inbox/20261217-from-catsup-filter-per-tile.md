@@ -1,7 +1,7 @@
 # 便条（来自三维绘制返工工单第 20 刀，2026-12-17）：滤镜档口按图块算、不碰空白的像素
 
 > created 20261217 by Claude Opus 5.5 · as-of 常驻分支 `catsup-version` 的 `14347bba`（main 上没有）
-> 三维那边 = `20260627 CatsUp/ai-docs/20261216-paint-rework-workorder.md` 34.10（施工设计，user 12-17 定）、34.13（做出来的样子）。
+> 三维那边 = `20260627 CatsUp/ai-docs/20261216-paint-rework-workorder.md` 34.10（施工设计，user 12-17 定）、34.14（做出来的样子）。
 
 **进不进 main 由 user 在画画这边定。** 三维那边觉得值得进：这一处改了装配根已有的行为，不进的话每次把 main 并进 `catsup-version` 都要对一遍。
 
