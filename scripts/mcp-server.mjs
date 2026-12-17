@@ -32,6 +32,7 @@ if (typeof globalThis.ImageData === "undefined") {
 }
 import { WeebPaintBackend } from "../src/backend/weebpaint-backend.ts";
 import { SoftGl2Port } from "../src/backend/soft-gl2-port.ts";
+import { TWO_D_BRUSH } from "../src/backend/headless-inject.ts";
 import { GlRoom, poolCapacityForBudget } from "../src/backend/gl/gl-room.ts";
 import { RasterService } from "../src/backend/gl/raster-service.ts";
 import { FILTER_KERNELS } from "../src/backend/filters/index.ts";
@@ -52,6 +53,7 @@ function mkInject() {
   return {
     appVersion: WEEBPAINT_VERSION,
     gl: port,
+    brush: TWO_D_BRUSH,   // 装配根没有自带的笔（2026-12-17）：strokeBegin / draw 要它
     compositorBytes: (nodes, w, h) => raster.compositeToBytes(nodes, w, h),
   };
 }

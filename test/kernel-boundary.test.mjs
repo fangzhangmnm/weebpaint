@@ -1,11 +1,12 @@
 // kernel-boundary.test.mjs —— 画画内核的边界 + 「内核自己的测试」名单不过时（created 2026-11-10 by Claude Opus 5.5；CatsUp 贴图主线 0-1）。
 // CatsUp 把内核（src/backend、src/common、src/shell/browser-gl2-port.ts、src/shell/gl-board.ts，先不含 timelapse）原样拷过去用（scripts/pull-paint-kernel.sh 按 test/kernel-tests.json 拉）。
-// 守四件事：
+// 守五件事：
 //   ① 内核文件只 import 内核自己（不含 excludeDirs）和名单里的 vendor 文件；不许裸包名（node: 除外）。
 //   ② src/backend、src/common 不许用界面的全局（document. / window. / HTMLElement / localStorage / indexedDB / navigator.），
 //      也不许新添浏览器专用的 createImageBitmap / OffscreenCanvas / new ImageData；现有的几处列成白名单，只许变短（多了红、少了也红 = 把白名单改短）。
 //   ③ 名单：列着的测试只碰内核 + vendor 名单 + helpers 名单、不读仓里的文件；反过来，符合这个判据的测试都得列上（加了新的内核测试就进名单）。
 //   ④ 插件：名单 "plugins" 里的内核模块，src/ 下面别的文件不许 import（见下面那一段）。
+//   ⑤ 装配根不带着软件的显卡接口和二维笔（2026-12-17，见那一段）。
 // 注释不算（先剥掉再查）。说明 = ai-docs/20261110-kernel-own-tests.md。
 import { describe, it, assert } from "./runner.mjs";
 import fs from "node:fs";
@@ -88,6 +89,35 @@ describe("kernel plugins (modules WeebPaint itself does not use yet)", () => {
       if (p && pluginOf(f) !== p) bad.push(`${f} -> ${resolveRel(f, sp)}`);
     }
     assert(bad.length === 0, `a kernel plugin is imported from outside itself (if WeebPaint now uses it, remove it from "plugins" in test/kernel-tests.json):\n  ${bad.join("\n  ")}`);
+  });
+});
+
+// 装配根不带着无头那一份（added 2026-12-17 by Claude Opus 5.5；三维绘制返工工单第 23 刀，user 12-17「装配根不再自己引用软件显卡，显卡一律由外面递」，二维笔同治）：
+//   从装配根出发，照真的会打进包的 import 走一遍（只当类型的不算），碰不到软件的显卡接口、二维笔引擎、无头的注入；src/ 里也没有别的文件引用无头的注入。
+describe("the assembly root does not pull in the software GL port or the 2D brush", () => {
+  const ROOT_FILE = "src/backend/weebpaint-backend.ts", HEADLESS = "src/backend/headless-inject.ts";
+  const FORBIDDEN = ["src/backend/soft-gl2-port.ts", "src/backend/soft-shaders.ts", "src/backend/brush.ts", HEADLESS];
+  /** 打包时留下来的 import：去掉 import type / export type 和花括号里全是 type 的。 */
+  const valueImportsOf = (rel) => {
+    const s = strip(rd(rel)), out = [];
+    for (const m of s.matchAll(/(?:import|export)\s+([^'";]*?)\s*from\s*["']([^"']+)["']/g)) {
+      const braces = /^\{([^}]*)\}$/.exec(m[1].trim());
+      const typeOnly = /^type\b/.test(m[1]) || (braces && braces[1].split(",").map((x) => x.trim()).filter(Boolean).every((x) => x.startsWith("type ")));
+      if (!typeOnly) out.push(m[2]);
+    }
+    for (const m of s.matchAll(/import\s*\(?\s*["']([^"']+)["']/g)) out.push(m[1]);
+    return out.filter((x) => x.startsWith(".")).map((x) => resolveRel(rel, x));
+  };
+  it("walking the value imports from the root reaches none of them", () => {
+    const from = new Map([[ROOT_FILE, null]]), todo = [ROOT_FILE];
+    while (todo.length) { const f = todo.pop(); for (const r of valueImportsOf(f)) if (!from.has(r) && CODE.test(r) && !r.startsWith("vendor/")) { from.set(r, f); todo.push(r); } }
+    assert(from.size > 20, `the walk looks broken: only ${from.size} files reached`);
+    const bad = FORBIDDEN.filter((f) => from.has(f)).map((f) => { const p = [f]; while (from.get(p[0])) p.unshift(from.get(p[0])); return p.join(" -> "); });
+    assert(bad.length === 0, `every embedder would carry these (inject them instead):\n  ${bad.join("\n  ")}`);
+  });
+  it("no file under src/ imports the headless inject (entries outside src/ and tests do)", () => {
+    const bad = walk("src").filter((f) => CODE.test(f) && importsOf(f).some((sp) => sp.startsWith(".") && resolveRel(f, sp) === HEADLESS));
+    assert(bad.length === 0, bad.join(", "));
   });
 });
 

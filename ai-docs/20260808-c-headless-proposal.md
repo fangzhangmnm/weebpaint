@@ -129,6 +129,7 @@ export interface WebPaintBackendInterface {
 //   WebPaintBackend.blank(meta)                    // 新画布：宽高/DPI/底色
 //   WebPaintBackend.open(bytes, hint?, inject?)    // 魔数嗅探：zip→ora、8BPS→psd、png/jpg→单图成层
 // 注入清单（node 拿不到的才注入；node 里近乎无参）：
+// 【2026-12-17 起 gl 没有缺省，另多一个 brush（画画的二维笔），也没有缺省：没递而要用 = 抛；无头的那一份 = src/backend/headless-inject.ts。下面 gl 的缺省是以前的样子。edited by Claude Opus 5.5】
 //   { gl?: Gl2Port /*缺省→SoftGl2Port*/, imageDecoder?, jpgEncoder?, clock?, uuid? }
 // workpiece/history/组件 = backend 自建，不注入。
 ```

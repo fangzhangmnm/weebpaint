@@ -4,6 +4,8 @@ import { PaintingWorkpiece, type PaintingData, type PaintingDataNode } from "./w
 import { PaintingView } from "./workpiece/painting-view.ts";
 import type { PerspHost } from "./workpiece/persp-component.ts";
 import { LayersFace } from "./layers-face.ts";
+import type { BrushEngine } from "./brush.ts";
+import type { ResolvedBrush } from "../common/resolved-brush.ts";
 import type { Gl2Port } from "../common/gl2-port.ts";
 import { type DocCompositorBytesFn } from "./doc-render.ts";
 import { type RgbaPlane } from "./png-codec.ts";
@@ -26,13 +28,20 @@ export interface BackendShellHooks {
     /** 写门的否决口（2026-11-08）：返回原因 = 此刻不许改这幅画（锁着）。壳接 edit-lock；headless / MCP 不传 = 不拦。 */
     writeGate?: (label?: string) => string | null;
 }
+/** 画画的二维笔（strokeBegin 那一组用）：怎么新建一个引擎；笔的快照没写的字段用什么。 */
+export interface BackendBrush {
+    createEngine(): BrushEngine;
+    defaults: ResolvedBrush;
+}
 export interface BackendInject {
     appVersion?: string;
     jpgEncoder?: (plane: RgbaPlane) => Promise<Uint8Array>;
     imageDecoder?: (bytes: Uint8Array) => Promise<RgbaPlane>;
-    /** 栅格域 Port（C8 档口）：stroke 档的 bake/merge 走它。缺省懒建 SoftGl2Port（提案 §3 注入清单
-     *  ——headless/MCP 无参即跑）；壳/embedding 可注入 BrowserGl2Port 共享真 GPU。 */
+    /** 栅格域 Port（C8 档口）：stroke 档的 bake/merge 走它。没有缺省：要栅格而没递 = 抛（2026-12-17）。
+     *  headless / MCP / 测试递 headless-inject.ts 的软件那一份；壳 / embedding 递 BrowserGl2Port 共享真 GPU。 */
     gl?: Gl2Port;
+    /** 画画的二维笔。没有缺省：strokeBegin 而没递 = 抛（2026-12-17）。不用画画的笔的宿主不递，包里就不带它。 */
+    brush?: BackendBrush;
     /** desk persp 配置读写口（壳接 workbench-state；缺省内存 host——headless/测试）。 */
     persp?: PerspHost;
     /** per-tenant 合成注入（C7）：本 backend 的 merged 合成面（encodeOra/exportImage/mergeDown）。
@@ -157,6 +166,8 @@ export declare class WeebPaintBackend implements WeebPaintBackendInterface {
     redo(): boolean;
     canUndo(): boolean;
     canRedo(): boolean;
+    private _requireGl;
+    private _requireBrush;
     private _ensureRaster;
     private _strokeSessionDeps;
     private _regionLayers;
