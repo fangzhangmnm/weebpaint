@@ -183,6 +183,11 @@ describe("子步（hosted-substeps）", () => {
     wp.val.boom = true;
     let msg = ""; try { sub.swap(s); } catch (e) { msg = e.message; }
     eq(msg, "swap boom"); eq(errs.length, 1); eq(sub.steps.liveCount(), 0);
+    // 不收的那一步翻回去时抛：同样算
+    const errs2 = [], s2 = new HostedSubsteps({ refuse: () => "no", onUnrecoverable: (e) => { errs2.push(e); s2.steps.clear(); } }), w2 = new Wp({ undo: s2.steps });
+    s2.attach(w2); w2.val.boom = true;
+    const t = w2.begin("x"); w2.val.set(1); msg = ""; try { t.commit(); } catch (e) { msg = e.message; }
+    eq(msg, "swap boom"); eq(errs2.length, 1); eq(s2.steps.liveCount(), 0);
   });
 
   it("joinTail：不挨着、不是末尾、丢掉的步都拒，什么都没碰", () => {

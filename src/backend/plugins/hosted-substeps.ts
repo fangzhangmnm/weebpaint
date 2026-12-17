@@ -128,7 +128,7 @@ export class HostedSubsteps {
 
   private _onStep(step: UndoStep): void {
     const why = this._opts.refuse?.(step) ?? null;
-    if (why !== null) { this.steps.flip(step); this.steps.drop(step); throw new Error(why); }
+    if (why !== null) { this._apply(step); this.steps.drop(step); throw new Error(why); }
     this._open.push(step);
     this._walk({ id: step.id, dir: "redo", kinds: kindsOf(step) });
   }
@@ -138,12 +138,12 @@ export class HostedSubsteps {
     this._legs = []; this._legsUnknown = true;
     this._opts.onReset?.();
   }
-  private _flip(step: UndoStep): void {
-    let dir: "undo" | "redo";
-    try { dir = this.steps.flip(step); }
+  /** 翻一步。组件抛了（不是顺序不对）= 状态不可信，先告诉宿主、再抛。 */
+  private _apply(step: UndoStep): "undo" | "redo" {
+    try { return this.steps.flip(step); }
     catch (e) { if (!(e instanceof StepOrderError)) this._opts.onUnrecoverable(e); throw e; }
-    this._walk({ id: step.id, dir, kinds: kindsOf(step) });
   }
+  private _flip(step: UndoStep): void { const dir = this._apply(step); this._walk({ id: step.id, dir, kinds: kindsOf(step) }); }
   private _walk(leg: Leg): void {
     const last = this._legs[this._legs.length - 1];
     if (last && last.id === leg.id && last.dir !== leg.dir) this._legs.pop(); else this._legs.push(leg);
