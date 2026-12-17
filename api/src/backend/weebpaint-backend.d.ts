@@ -1,5 +1,5 @@
 import { History } from "./workpiece/history.ts";
-import { type StepHost } from "./workpiece/hosted-steps.ts";
+import { HostedSteps, type StepHost } from "./workpiece/hosted-steps.ts";
 import { PaintingWorkpiece, type PaintingData, type PaintingDataNode } from "./workpiece/painting-workpiece.ts";
 import { PaintingView } from "./workpiece/painting-view.ts";
 import type { PerspHost } from "./workpiece/persp-component.ts";
@@ -42,6 +42,10 @@ export interface BackendInject {
     /** 给了 = 封好的步交给宿主的撤销栈去存（贴图主线 0-2：三维把画画和建模接成一条撤销线）——宿主走到哪一步调 `history.flip(step)`；
      *  这时 undo / redo / canUndo 抛（归宿主管），onHistChange 不发。不给 = 和以前一模一样（内核自带的栈）。 */
     stepHost?: StepHost;
+    /** 最多几个图层，由宿主定。不给 = 照内存预算算（PaintingView.maxLayers）。 */
+    maxLayers?: number;
+    /** 画布一边最多多少像素（crop 查它），由宿主定。不给 = 8192。 */
+    maxSide?: number;
 }
 export interface BackendOpenResult {
     backend: WeebPaintBackend;
@@ -75,6 +79,7 @@ export declare class WeebPaintBackend implements WeebPaintBackendInterface {
     private _layers;
     private _inject;
     private _compositor;
+    private _hostedSteps;
     private _disposed;
     private _listeners;
     private _room;
@@ -89,11 +94,15 @@ export declare class WeebPaintBackend implements WeebPaintBackendInterface {
     get view(): PaintingView;
     get layersFace(): LayersFace;
     get history(): History;
+    /** 步归宿主管时（给了 stepHost）封好的步的那一份账；不是 = null。宿主翻步、插件 HostedSubsteps 认账都用这一份，不另建。 */
+    get hostedSteps(): HostedSteps | null;
     private constructor();
     static blank(meta: {
         width: number;
         height: number;
     }, inject?: BackendInject): WeebPaintBackend;
+    /** 照一份现成的画的数据建（宿主自己解好的、从另一份画拷出来的）。data 照原样装载：没写背景 = 没有背景，不补白。 */
+    static fromData(data: PaintingData, inject?: BackendInject): WeebPaintBackend;
     /** 魔数嗅探：zip→ora、8BPS→psd（后棒）、png→UPNG 单图成层、其余→注入解码器单图成层。 */
     static open(bytes: Uint8Array, inject?: BackendInject): Promise<BackendOpenResult>;
     get disposed(): boolean;
