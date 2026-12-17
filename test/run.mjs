@@ -51,6 +51,7 @@ import "./undo-stack.test.mjs";             // T1 workpiece v2（ADR-0008）：�
 import "./layer-tiles.test.mjs";            // T2 像素组件：写时扣押（Krita memento）/verbs/computed 白名单+双捕获/no-op 守卫（pixel-tx-noop 后继）
 import "./history.test.mjs";                // T5 History 编排器：withPoint 聚合/嵌套回滚/不可恢复协议（前身 legacy-bridge.test）
 import "./hosted-steps.test.mjs";           // 2026-11-10 贴图主线 0-2：步交给宿主的栈（HostedSteps）——顺序把关、并步、不可恢复、后端注入口
+import "./hosted-substeps.test.mjs";        // 2026-12-16 三维绘制返工工单第 7 刀：子步（只在 catsup-version 分支）——退回、落定并成一条、图块只留最早的
 import "./hosted-steps-guard.test.mjs";     // 0-2 的两条守卫（扫源码，不进内核名单）
 import "./layer-tree-json.test.mjs";            // T3a 层树 json 组件：换根收集/tileset 引用计数（删组泄漏回归锚）/verbs/setActive 不记账
 import "./painting-workpiece.test.mjs";     // T3b-1 树模式：load 令牌灌入（旧 doc 随 record 驱逐）/exportData 冻结往返/addGroup
