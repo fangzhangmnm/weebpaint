@@ -36,6 +36,13 @@ export declare class HostedSteps implements StepSink {
     bytes(step: UndoStep): number;
     /** 宿主不要这一步了（截断重做段、配额驱逐）：释放它的资源。同一步调第二次 / 不是活步 = 什么都不做。 */
     drop(step: UndoStep): void;
+    /**
+     * 把停在末尾的连着几步换成一步（旧到新交进来，最后一个 = 现在停着的那一步）。2026-12-16 Claude Opus 5.5，三维绘制返工工单第 7 刀；只有 plugins/hosted-substeps.ts 叫。
+     * entries 照先后接起来，标签各留一个、用 + 连（和 History 封口同一个写法），前一步 = 头一步的前一步。编号沿用最后一步的：换完之后停的还是同一个位置（stateVersion 不变，
+     * 存过的照旧算存过）；中间那几个位置没有了。原来那几步从此不是活步，资源归新的那一步。宿主不会为它收到 onStep。
+     * 不是活步、不挨着、最后一个不是现在停着的、有写令牌开着 = StepOrderError，什么都没碰。只有一步 = 原样交回。
+     */
+    joinTail(steps: readonly UndoStep[]): UndoStep;
     /** 还活着的步数（测试 / 调试）。 */
     liveCount(): number;
     private _dispose;

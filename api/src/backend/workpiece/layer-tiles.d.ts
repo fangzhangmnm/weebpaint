@@ -96,6 +96,9 @@ export declare class LayerTiles implements CollectorComponent {
     swapRecord(data: RecordData): RecordData;
     recordBytes(data: RecordData): number;
     disposeRecord(data: RecordData): void;
+    /** 子步合并（undo-stack.ts 的 mergeRecords）：逐格的账并进前一条，同一格留最早换下来的那一块，后来的放掉。
+     *  翻转 / 旋转 / 整幅平移 = null：照那一刻树上的叶走，别人也不许越过。整份对换前面有自己的账 = 也不并。 */
+    mergeRecords(older: RecordData | null, newer: RecordData): RecordData | null;
     private _onTileSwap;
     private _write;
     private _computedVerb;

@@ -20,4 +20,6 @@ export declare class BackgroundComponent implements CollectorComponent {
     swapRecord(data: RecordData): RecordData;
     recordBytes(): number;
     disposeRecord(): void;
+    /** 子步合并（undo-stack.ts 的 mergeRecords）：留最早的那一份。 */
+    mergeRecords(older: RecordData | null, newer: RecordData): RecordData;
 }

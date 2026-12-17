@@ -198,6 +198,8 @@ export declare class LayerTree implements CollectorComponent {
     swapRecord(data: RecordData): RecordData;
     recordBytes(data: RecordData): number;
     disposeRecord(data: RecordData): void;
+    /** 子步合并（undo-stack.ts 的 mergeRecords）：留最早的那一棵，中间的放掉。 */
+    mergeRecords(older: RecordData | null, newer: RecordData): RecordData;
     private _swapRoot;
     private _acquireRoot;
     private _releaseRoot;

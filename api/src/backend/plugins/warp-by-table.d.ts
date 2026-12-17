@@ -1,6 +1,6 @@
 import type { PaintingWorkpiece } from "../workpiece/painting-workpiece.ts";
-/** 取样方式（名字照 glTF 的 filter mode）。 */
-export type WarpFilter = "nearest" | "linear";
+/** 取样方式（前两个的名字照 glTF 的 filter mode，后两个照自由变换的采样方式）。 */
+export type WarpFilter = "nearest" | "linear" | "bicubic" | "spline";
 /** 整数的数组（区号、texel 序号用）。 */
 export type WarpIntArray = Int32Array | Uint32Array | Uint16Array | Uint8Array;
 /** 读的分区：一行只读区号和它一样的 texel。 */
