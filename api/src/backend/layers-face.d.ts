@@ -26,6 +26,9 @@ export type AddLayerResult = {
     ok: false;
     msg?: string;
 };
+/** 一个图层为什么不能向下合并：bottom = 它下面没有东西（或者它不是图层）；merge-into-group = 正下方是组、或者是读不了的节点；
+ *  clipping-under = 下面那个开着剪贴蒙版、这个没开；empty-active = 这个图层是空的。 */
+export type MergeDownRefusal = "bottom" | "merge-into-group" | "clipping-under" | "empty-active";
 export type AddNodeResult = {
     ok: true;
     layer: ViewNode;
@@ -68,8 +71,13 @@ export declare class LayersFace {
     deleteGroup(id: number, statuses: TreeStatuses, o?: RunOpts): OpStatus;
     /** 同级上移/下移（delta=+1 上 / -1 下）。 */
     moveLayer(id: number, delta: number, o?: RunOpts): OpStatus;
+    /** 向下合并的那两个图层；合不了 = 为什么。规矩只有这一份：mergeDown 和 mergeDownRefusal 都问它。 */
+    private _mergeDownPair;
+    /** 这个图层能不能向下合并：能 = null，不能 = 为什么。只问不做，不要令牌（三维绘制返工工单第 18 刀，2026-12-17 Claude Opus 5.5）。
+     *  不查合成面在不在（mergeDown 的 no-gl）。 */
+    mergeDownRefusal(id: number): MergeDownRefusal | null;
     /** 向下合并：合成字节在此烤（renderNodesToBytes，与 display 同一套混合数学——v0.6.39 拍板），
-     *  verb 只收字节。msg = bottom | merge-into-group | clipping-under | empty-active | no-gl。 */
+     *  verb 只收字节。msg = MergeDownRefusal 的四种 | no-gl。 */
     mergeDown(id: number, o?: RunOpts): OpStatus;
     /** 层/组属性（rename/visible/opacity/mode/clippingMask/lockAlpha）。
      *  拖动期预览走 view 镜像（不碰 json），提交只在此记一账——旧 initialOld 舞蹈退役。 */
@@ -105,11 +113,17 @@ export declare class LayersFace {
     moveIntoGroup(id: number, gid: number, statuses: TreeStatuses, o?: RunOpts): OpStatus;
     /** 移出组（组同级；组内底→组下方、其余→组上方）。 */
     moveOutOfGroup(id: number, statuses: TreeStatuses, o?: RunOpts): OpStatus;
-    /** 按颜色拆分（v0.7.9 explode）：叶同位替换成 n 张新叶。 */
+    /** 按颜色拆分（v0.7.9 explode）：叶同位替换成 n 张新叶。ids = 新叶的 id，照 parts 的先后（从下往上）。 */
     explodeLayer(id: number, parts: {
         data: Uint8ClampedArray;
         name: string;
-    }[], rect: Rect, statuses: TreeStatuses, o?: RunOpts): OpStatus;
+    }[], rect: Rect, statuses: TreeStatuses, o?: RunOpts): {
+        ok: true;
+        ids: number[];
+    } | {
+        ok: false;
+        msg?: string;
+    };
     /** 盖印全部可见层 → 新叶置顶 + 其余**根级节点**隐藏（组作为组藏，沿旧行为；一个整点）。
      *  merged=null = 空合成 → 空叶。 */
     stampAll(name: string, merged: {

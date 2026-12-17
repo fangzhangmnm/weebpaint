@@ -8,7 +8,7 @@ import type { Gl2Port } from "../common/gl2-port.ts";
 import { type DocCompositorBytesFn } from "./doc-render.ts";
 import { type RgbaPlane } from "./png-codec.ts";
 import { type PaintingBackground } from "../common/painting-background.ts";
-import type { WeebPaintBackendInterface, BackendLayerNode, BackendUnreadableNode, BackendDocInfo, BackendChangeEvent, BackendOpResult, BackendAddResult, ResolvedBrushSnapshot, StrokeId, FilterSessionId } from "./weebpaint-backend-interface.ts";
+import type { WeebPaintBackendInterface, BackendLayerNode, BackendUnreadableNode, BackendDocInfo, BackendChangeEvent, BackendOpResult, BackendAddResult, BackendExplodeResult, BackendPixels, BackendMergeDownRefusal, ResolvedBrushSnapshot, StrokeId, FilterSessionId } from "./weebpaint-backend-interface.ts";
 /** 壳侧编排钩子（进程内壳专用；headless 缺省 no-op。MCP/embedding 面走 onChange 事件——
  *  序列化墙那侧不存在这组细粒度钩子，它们是浏览器壳「同步刷新面板/画面」的过渡协作面）。 */
 export interface BackendShellHooks {
@@ -139,6 +139,12 @@ export declare class WeebPaintBackend implements WeebPaintBackendInterface {
     unreadableRemove(id: number): BackendOpResult;
     layerMove(id: number, delta: number): BackendOpResult;
     layerMergeDown(id: number): BackendOpResult;
+    layerMergeDownRefusal(id: number): BackendMergeDownRefusal | null;
+    layerStampAll(name: string, merged: BackendPixels | null): BackendAddResult;
+    layerExplode(id: number, parts: {
+        data: Uint8ClampedArray;
+        name: string;
+    }[], rect: BackendPixels["rect"]): BackendExplodeResult;
     layerSetProp(id: number, prop: "name" | "visible" | "opacity" | "mode" | "clippingMask" | "lockAlpha", value: string | number | boolean): BackendOpResult;
     layerSetActive(id: number): boolean;
     layerClear(id: number): BackendOpResult;
