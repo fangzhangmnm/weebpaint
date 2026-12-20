@@ -102,4 +102,4 @@ The site is fully static; a fork can be built and hosted anywhere. Build and dep
 
 ## License
 
-MIT. Commercial use and closed-source forks are permitted. Most of the code was written with Claude Code.
+[MITNC-1.0](LICENSE) (https://github.com/the-shop/mitnc). Commercial use and closed-source forks are permitted. Most of the code was written with Claude Code.
