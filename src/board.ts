@@ -113,6 +113,10 @@ const PIXEL_GRID_ALPHA = 0.4;   // 满强度 alpha（线已是 1 device px 最�
 // #10 主栅格（tilemap 对齐）：中性灰同款、比像素栅格醒目一档、**一直显示**（不渐隐）。
 //   grill 拍板：反色/difference 要读合成像素，破坏「独立 canvas 零成本」设计 → 用 128 灰（黑白画面等对比）。
 const MAIN_GRID_ALPHA = 0.35;
+// 像素栅格显示时（放大）主栅格换成「深芯 + 两侧浅边」：同灰同宽会淹没在像素栅格里（user 2026-12-25「像素grid的时候main grid可读性不佳」）；
+//   一深一浅在任何画面颜色上都有对比，不用读合成像素。随像素栅格的渐显同步过渡。
+const MAIN_GRID_CORE_ALPHA = 0.7;
+const MAIN_GRID_EDGE_ALPHA = 0.6;
 const MAIN_GRID_MIN_SPACING = 6;   // cell 在屏幕上密于此 px → 退化成每 2/4/8… 格一根
 const PAN_KEEP_VISIBLE = 48;    // 平移时至少留这么多 px 画布在屏内（防拖出屏幕抓不回）
 
@@ -1252,7 +1256,9 @@ export class Board {
     }
     const dpr = this.dpr;
     // 画一族间隔 step doc-px 的网格线（像素/主栅格共用；线对齐 doc 原点的 step 倍数格）
-    const drawLines = (step: number, stroke: string) => {
+    //   width = device px 线宽，以 1px 线的位置为中心
+    const drawLines = (step: number, stroke: string, width = 1) => {
+      const off = width >> 1;
       const x0 = Math.max(0, Math.floor(minX / step) * step), x1 = Math.min(W, Math.ceil(maxX / step) * step);
       const y0 = Math.max(0, Math.floor(minY / step) * step), y1 = Math.min(H, Math.ceil(maxY / step) * step);
       if (x1 < x0 || y1 < y0) return;
@@ -1265,12 +1271,12 @@ export class Board {
         const vy1 = Math.min(ch, Math.round((ty + cy1 * scale) * dpr));
         const vx0 = Math.max(0, Math.round((tx + cx0 * scale) * dpr));
         const vx1 = Math.min(cw, Math.round((tx + cx1 * scale) * dpr));
-        for (let x = x0; x <= x1; x += step) g.fillRect(Math.round((tx + x * scale) * dpr), vy0, 1, vy1 - vy0);
-        for (let y = y0; y <= y1; y += step) g.fillRect(vx0, Math.round((ty + y * scale) * dpr), vx1 - vx0, 1);
+        for (let x = x0; x <= x1; x += step) g.fillRect(Math.round((tx + x * scale) * dpr) - off, vy0, width, vy1 - vy0);
+        for (let y = y0; y <= y1; y += step) g.fillRect(vx0, Math.round((ty + y * scale) * dpr) - off, vx1 - vx0, width);
       } else {
         // rot≠0（罕见）：斜线走 stroke（AA），不强求 device 对齐
         g.strokeStyle = stroke;
-        g.lineWidth = 1;
+        g.lineWidth = width;
         g.beginPath();
         for (let x = x0; x <= x1; x += step) {
           const a = this.docToScreen(x, Math.max(0, y0)), b = this.docToScreen(x, Math.min(H, y1));
@@ -1283,16 +1289,21 @@ export class Board {
         g.stroke();
       }
     };
+    // LO→FULL 线性渐隐
+    const fade = pixelOn ? Math.min(1, (scale - PIXEL_GRID_FADE_LO) / (PIXEL_GRID_FULL - PIXEL_GRID_FADE_LO)) : 0;
     if (pixelOn) {
-      // LO→FULL 线性渐隐
-      const fade = Math.min(1, (scale - PIXEL_GRID_FADE_LO) / (PIXEL_GRID_FULL - PIXEL_GRID_FADE_LO));
       drawLines(1, `rgba(128,128,128,${PIXEL_GRID_ALPHA * fade})`);
     }
     if (mainOn) {
       // #10：不渐隐——缩小到 cell 间距 < MAIN_GRID_MIN_SPACING 屏幕px 时退化成每 2/4/8… 格画一根，防糊成片
       let step = this._docGridCell;
       while (step * scale < MAIN_GRID_MIN_SPACING && step < 1 << 20) step *= 2;
-      drawLines(step, `rgba(128,128,128,${MAIN_GRID_ALPHA})`);
+      if (fade < 1) drawLines(step, `rgba(128,128,128,${MAIN_GRID_ALPHA * (1 - fade)})`);
+      if (fade > 0) {
+        const core = Math.max(1, Math.round(dpr));   // 芯 = 1 CSS px；浅边每侧 1 device px
+        drawLines(step, `rgba(255,255,255,${MAIN_GRID_EDGE_ALPHA * fade})`, core + 2);
+        drawLines(step, `rgba(0,0,0,${MAIN_GRID_CORE_ALPHA * fade})`, core);
+      }
     }
   }
 }
