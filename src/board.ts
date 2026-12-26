@@ -115,8 +115,8 @@ const PIXEL_GRID_ALPHA = 0.4;   // 满强度 alpha（线已是 1 device px 最�
 const MAIN_GRID_ALPHA = 0.35;
 // 像素栅格显示时（放大）主栅格换成「深芯 + 两侧浅边」：同灰同宽会淹没在像素栅格里（user 2026-12-25「像素grid的时候main grid可读性不佳」）；
 //   一深一浅在任何画面颜色上都有对比，不用读合成像素。随像素栅格的渐显同步过渡。
-const MAIN_GRID_CORE_ALPHA = 0.7;
-const MAIN_GRID_EDGE_ALPHA = 0.6;
+const MAIN_GRID_CORE_ALPHA = 0.4;   // 0.7 太黑（user 2026-12-25「不用黑的那么极端」）
+const MAIN_GRID_EDGE_ALPHA = 0.45;
 const MAIN_GRID_MIN_SPACING = 6;   // cell 在屏幕上密于此 px → 退化成每 2/4/8… 格一根
 const PAN_KEEP_VISIBLE = 48;    // 平移时至少留这么多 px 画布在屏内（防拖出屏幕抓不回）
 
