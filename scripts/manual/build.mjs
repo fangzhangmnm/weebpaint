@@ -45,9 +45,9 @@ function shortcuts(isZh) {
 function page(c) {
   const t=(a,b)=>c?b:a
   const url=t(en,zh), lang=t('en','zh-Hans')
-  const title=t('WeebPaint User Guide – Brushes, Layers and Digital Painting','WeebPaint 使用手册｜笔刷、图层与数字绘画')
-  const desc=t('Draw in your browser with WeebPaint. Learn to use brushes and layers, fill line art, move a selection, save a layered OpenRaster file and export a PNG.',
-    '用 WeebPaint 在浏览器中画画。了解笔刷和压感、参考层填色、选区变换与触控手势，保存带图层的 ORA 工程，导出 PNG，查询快捷键。')
+  const title=t('WeebPaint User Guide – Sketching, Line Art and Coloring','WeebPaint 使用手册｜草稿打形、勾线与上色')
+  const desc=t('Sketch in your browser with WeebPaint. Reshape a face with Lasso and Liquify, redraw on a new layer, color with clipping masks and save a layered ORA file.',
+    '从一张草稿开始，在浏览器里用 WeebPaint 的套索和液化改比例，另起一层重描、勾线，用剪贴蒙版上色。了解如何保存 ORA 工程、导出 PNG 和使用快捷键。')
   const keysTitle=t('Keyboard shortcuts','键盘快捷键')
   const list=[...chapters,['keys',keysTitle,keysTitle]]
   const img=base+'og-card-1200x630.jpg'

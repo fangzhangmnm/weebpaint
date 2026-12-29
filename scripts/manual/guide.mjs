@@ -1,34 +1,37 @@
 // GPT-6（小版本、变体未知）· Codex · 2026-12-29
+// Drawing sequence adapted from ai-docs/20260527-artist-priorities.md and 588de133.
 export const chapters = [
-  ['draw', 'Make your first mark', '画下第一笔', [
-    ['On a fresh canvas, draw a small circle with your pen or mouse. Try giving it ears. To change a line, tap [arrow-undo|Undo] or use [eraser|Eraser]. Tap [pencil|Brush] to draw again.',
-     '在空白画布上用笔或鼠标画个小圆，试着给它添一对耳朵。哪一笔不满意，就点 [arrow-undo|撤销]，或者拿 [eraser|橡皮] 擦掉一小段。点 [pencil|笔刷] 继续画。'],
-    ['Drawing with a finger? Turn on **One-finger drawing** in [menu|Menu] → **Settings**. Use two fingers to move, rotate or zoom the canvas. Tap with two fingers to undo and three to redo.',
-     '想直接用手指画？在 [menu|菜单] → **设置** 里打开 **单指绘画**。用两根手指移动、旋转或缩放画布。双指轻点撤销，三指轻点重做。'],
-    ['If an earlier drawing opens, save it before starting a new one. Choose [menu|Menu] → **New / Open…** → **New artwork…** to pick a canvas size.',
-     '如果打开的是上次的画，先保存。要换一张纸，从 [menu|菜单] → **新建 / 打开…** → **新建作品…** 选择画布大小。']
+  ['draw', 'Sketch the big shapes', '先画个大概', [
+    ['Try a face turned slightly to one side. With [pencil|Brush], sketch the head, a center line and two marks for the eyes. Leave the extra lines in. Which way does the face seem to be looking?',
+     '试着画一张微微侧过去的脸。用 [pencil|笔刷] 圈个头形，划一条中线，点两笔当眼睛。多余的线先留着。退远一点看，这张脸朝哪边转？'],
+    ['For a reference beside the canvas, open [layers-stack|Layers] → [picture-in-picture|Reference window] or press **R**. To draw over a photo instead, use [new|New / import] → **Import file** in Layers. Add a **New layer** above it for your sketch.',
+     '想边看边画，打开 [layers-stack|图层] → [picture-in-picture|参考小窗]，也可以按 **R**。想把照片垫在下面，就在图层面板点 [new|新建 / 导入] → **导入文件**，再在照片上面建一个 **新图层** 起稿。'],
+    ['On a touchscreen, enable **One-finger drawing** in [menu|Menu] → **Settings** if you need it. Move, rotate or zoom with two fingers. Tap with two fingers to undo and three to redo.',
+     '用手指画时，在 [menu|菜单] → **设置** 打开 **单指绘画**。用两根手指移动、旋转或缩放画布。双指轻点撤销，三指轻点重做。']
   ]],
-  ['brush', 'Choose a brush and a color', '挑笔和选色', [
-    ['With [pencil|Brush] active, tap it again to see the brushes. Try a thin stroke and a broad one. The size slider changes the width. Lower the opacity slider to let more of the color underneath show through.',
-     '选中 [pencil|笔刷] 后再点一下，就能挑笔。试试先画一条细线，再画一条粗线。用笔粗滑杆调宽度，把不透明度调低，底下的颜色就能透出来。'],
-    ['Tap the color swatch or press **C** to choose a color. To pick one already on the canvas, use the eyedropper (**I**). Press **B** to return to the brush.',
-     '点色块或按 **C** 选颜色。想用画面里已有的颜色，用吸管（**I**）取色，再按 **B** 回到笔刷。'],
-    ['On Windows, if every stroke is the same width, first try a pressure-sensitive brush. Enable **Windows Ink** in your pen tablet driver, close all browser windows and reopen WeebPaint.',
-     '在 Windows 上如果每一笔都一样粗，先换一支有压感的笔刷试试。到数位板驱动里启用 **Windows Ink**，关闭所有浏览器窗口，再打开 WeebPaint。']
+  ['move', 'Try different proportions', '用套索和液化改比例', [
+    ['If the face looks straight ahead, try moving the far eye closer to the outline. On the sketch layer, choose [lasso|Lasso], select **Freehand lasso** and circle the whole eye, eyebrow included.',
+     '明明想画侧脸，看起来却像正脸？试试把远处那只眼睛往脸的轮廓挪。在草稿层选 [lasso|套索]，用 **自由套索** 连眉毛带眼睛一起圈起来。'],
+    ['Choose [free-transform|Transform / Move] (**T**). Drag the eye across, then use **Free transform** to narrow it. Try a bigger change than you think you need. Apply it and zoom out. Use [arrow-undo|Undo] to compare the two versions.',
+     '点 [free-transform|变换 / 移动]（**T**）。先把眼睛挪过去，再用 **自由变换** 把它压窄。可以故意多改一点。确认后缩小画布看整张脸，再点 [arrow-undo|撤销] 比较前后。'],
+    ['If the whole cheek needs to move, clear the selection and tap the [finger|Finger] tool. Open the first dropdown on its toolbar, choose **Liquify** and set the mode to **Push**. Use a broad brush to move the cheek and jaw together. Follow the new contour with a few fresh strokes. Repeat until the turn of the head reads clearly.',
+     '如果整边脸颊都得跟着动，取消选区，点 [finger|手指]。打开工具条上第一个下拉菜单，选 **液化**，把模式调到 **推**。把笔头调大，连脸颊带下巴一起推。顺着新轮廓补几笔。再看眼睛的位置，来回改几次，直到看得出头转过去了。']
   ]],
-  ['layers', 'Color under the lines', '在线稿下面填色', [
-    ['Close any gaps in your circle. Open [layers-stack|Layers] and use the line layer’s **Layer menu** to switch on **Reference layer**. The paint bucket can now read the outline even when you work on another layer.',
-     '把小圆的缺口补上。打开 [layers-stack|图层]，在线稿那一行的 **图层菜单** 里打开 **参考层**。这样切到别的层上色时，油漆桶也能读到这圈线。'],
-    ['Choose [new|New / import] → **New layer**. With that new layer selected, tap [chevron-down|Move layer down] once so that the linework sits above it.',
-     '点 [new|新建 / 导入] → **新图层**。选中新层，点一下 [chevron-down|下移图层]，让线稿留在上面。'],
-    ['Choose a color. Select [lasso|Lasso], then [paint-bucket|Paint bucket] or press **G**. In wand mode, tap inside the circle. Switch back to [pencil|Brush] to apply the fill. Hide the color layer to check that the outline is still there.',
-     '挑个颜色。点 [lasso|套索]，再选 [paint-bucket|油漆桶]，或直接按 **G**。在魔棒模式下点圆里面，切回 [pencil|笔刷] 确认填色。试着隐藏颜色层，看看线稿是不是还在。']
+  ['redraw', 'Redraw over the sketch', '把草稿调淡，另起一层重描', [
+    ['When the lines get tangled, tap the sketch layer’s **N** badge and lower its opacity. Keep just enough of the drawing to see where the eye and cheek landed. Choose [new|New / import] → **New layer** above it.',
+     '线越改越乱了，就点草稿层的 **N**，把不透明度调低，淡到还能看出眉眼和脸颊的位置就够了。点 [new|新建 / 导入] → **新图层**，在上面重新画。'],
+    ['Keep the eye where you moved it and draw a fresh jawline. Hide the old sketch to check the silhouette. If the proportions still feel off, go back to the lasso or Liquify and redraw again. When the shapes work, ink the lines you want to keep on a clean layer.',
+     '眼睛沿用刚挪好的位置，下巴那条线重新走一遍。藏起旧稿看看轮廓。比例还别扭，就再套索、液化、重描。等形体站住了，再开一层，把决定留下的线勾干净。'],
+    ['Tap the active [pencil|Brush] again to choose a pen. Rotate the canvas for a comfortable stroke. On Windows, if line width stays constant, try a pressure-sensitive pen preset and check **Windows Ink** in your tablet driver.',
+     '再点一下选中的 [pencil|笔刷] 挑笔。转动画布，让手腕顺着舒服的方向走线。Windows 上画出来的线如果一样粗，先试一支有压感的笔刷，再检查数位板驱动里的 **Windows Ink**。']
   ]],
-  ['move', 'Move just one detail', '只挪动一小块', [
-    ['Select the layer with the detail you want to move. Press **L** or choose [lasso|Lasso]. Use the rectangle selection to enclose it, then press **T** to transform it.',
-     '先选中细节所在的图层，按 **L** 或点 [lasso|套索]，用矩形选区框住那一块。按 **T** 进入变换。'],
-    ['Drag to reposition the selection. For pixel art, use an arrow key to nudge it by one pixel. **Shift** plus an arrow moves it ten pixels. Press **Enter** to apply or **Esc** to cancel the transform.',
-     '拖动选中的部分调整位置。画像素画时，按方向键能精确移动一个像素。按住 **Shift** 再按方向键，一次移动十个像素。按 **回车** 确认变换，按 **Esc** 取消。']
+  ['layers', 'Fill, shade and highlight', '铺底色，画阴影和高光', [
+    ['Hide the rough layers. In the line art’s **Layer menu**, turn on **Reference layer**. Make a new layer and use [chevron-down|Move layer down] to place it under the lines. Start with one area, such as the hair.',
+     '隐藏草稿。在线稿的 **图层菜单** 里打开 **参考层**。新建一层，点 [chevron-down|下移图层] 把它放到线稿下面。先画一块，比如头发。'],
+    ['Tap the color swatch (**C**). Choose [lasso|Lasso] → [paint-bucket|Paint bucket] (**G**) and tap inside the hair in wand mode. Return to [pencil|Brush] to apply. Give the skin its own base layer so you can shade it independently.',
+     '点色块（**C**）挑底色。点 [lasso|套索] → [paint-bucket|油漆桶]（**G**），在魔棒模式下点头发里面。切回 [pencil|笔刷] 确认填色。皮肤的底色另放一层，方便分开画阴影。'],
+    ['Add a layer directly above the hair color and turn on **Clip** in its layer menu. Paint a hard shadow across the hair. Use the **Airbrush** for a soft gradient on another clipped layer, then add highlights. The base color sets the boundary, and you can hide each pass to compare.',
+     '在头发底色正上方加一层，从这一层的菜单打开 **剪贴蒙版**。先画一块边缘清楚的阴影，再加一层剪贴，用 **喷枪** 扫渐变，最后加高光。底色决定边界，每一步都能单独藏起来看效果。']
   ]],
   ['save', 'Save layers or share an image', '保存工程和分享图片', [
     ['**Keep the layers.** Tap the save button at the top or press **Ctrl+S**. If the drawing has no location yet, save it to a file. For a separate, editable copy, choose [menu|Menu] → **Export & save…** → **Save a local .ora file**.',
