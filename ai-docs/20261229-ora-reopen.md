@@ -2,6 +2,8 @@
 
 > GPT-6（小版本、变体未知）· Codex · 2026-12-29。核对 P-13 手册时本地复现，未改应用。
 
+仓主 2026-12-29 原话「这个记账，seo结束之后让我处理一下」。本轮先做 SEO，收尾时提醒仓主接手 #117。
+
 1. 取正式版 7d5a5eb5 和开发版 9f55f152 的站点文件，用本地 HTTP 服务。Chromium 新上下文，禁用 service worker，模拟没有 showOpenFilePicker、showSaveFilePicker 和 showDirectoryPicker 的浏览器。不连接图库。
 2. 用正式版画一笔，新加一层，下移，导出明文 .ora。另开干净上下文，从菜单「新建 / 打开」选「打开本地文件」，在文件输入框选该文件。
 3. 两层都在。随即报 Save failed，控制台为 requireStore() with no gallery backend。顶栏仍显示未保存。两版均复现。没有观察到原件被覆盖。没有用真机或云端数据。
