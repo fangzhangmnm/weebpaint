@@ -82,6 +82,14 @@ jobs:
           # /dev/ 也要 SW（已上面 cp 到 site/dev/）：worker 按 scope 走 network-first——在线「改完即见」不变，
           #   离线才回退缓存（修「/dev/ 无 SW → 闪退离线打不开」的坑，见 ai-docs/20260630-pwa-offline-dev-sw.md）。
 
+      # Build the manual against the same release that supplies the root editor.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build bilingual guide and search index
+        if: hashFiles('main-tree/scripts/manual/build.mjs') != ''
+        run: node main-tree/scripts/manual/build.mjs prod-tree site
+
       - name: Setup Pages
         uses: actions/configure-pages@v4
 
