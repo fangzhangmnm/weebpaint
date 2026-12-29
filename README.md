@@ -7,10 +7,11 @@
 WeebPaint is an open-source painting and illustration app that runs in the browser — on iPad, Android tablets, and desktops. Brush feel and fill tools are tuned on anime workflows; pixel art, hand-painted textures, and light image editing use the same toolset. No account, no installation, no server — and a cloud-synced gallery you control.
 
 - **Use it:** https://weebpaint.com/
+- **User guide:** [English](https://weebpaint.com/manual/) · [简体中文](https://weebpaint.com/manual/zh/)
 - **Single-file version:** one .html file that runs from a double-click — [GitHub Releases](https://github.com/fangzhangmnm/weebpaint/releases) or [itch.io](https://fangzhangmnm.itch.io/weebpaint).
 - **Videos:** [YouTube @weebpaint-channel](https://www.youtube.com/@weebpaint-channel)
 
-> as-of v0.11.44 · 2026-08-28
+> Guide and feature notes checked against v0.14.94 · 2026-12-29
 
 ![WeebPaint on an iPad: cel-shading workspace with reference window and layer groups](README.files/screenshot-ipad-cel-20260826.jpg)
 
@@ -25,6 +26,8 @@ Painting
 - Custom brushes; brush libraries can be imported and exported.
 - Shape brushes; stamp workflow (transform a shape and stamp it repeatedly).
 - Pixel brushes (integer-aligned, no anti-aliasing) and nearest-neighbor / RotSprite transforms.
+- Smear paint with the Finger tool.
+- Exchange textures with Blender through the Blender Texture Protocol (BTP) plugin.
 - Liquify (push, pinch, bloat, twirl, restore).
 - Color adjustments (hue / saturation and others).
 - Time-lapse recording with mp4 export.
@@ -44,27 +47,23 @@ Selection and fill
 Files
 
 - Projects are standard OpenRaster .ora files: rename to .zip and every layer is a PNG inside. GIMP and Krita open them.
-- psd and png export; clipboard copy / paste to and from other apps.
-- Local gallery with thumbnails, rename, save-as, image import.
-- Per-artwork password protection: an encrypted artwork is stored as ciphertext both locally and in the cloud; the password is never stored or uploaded, and a forgotten password cannot be recovered.
+- PSD and PNG export, clipboard copy / paste to and from other apps.
+- Gallery with thumbnails, renaming and image import. You can also work directly with a local .ora file.
+- Optional artwork encryption. You can choose to remember the gallery password on this device for up to 30 days.
 
 Platform
 
-- Installable PWA, fully offline once installed.
-- UI languages: English, 日本語, 中文, toki pona.
-- OneDrive sync — see status below. Cloud changes are pulled automatically; local changes upload when you save or leave the artwork. The app can only access its own `Apps/WeebPaint/` folder, nothing else in the drive. Concurrent edits on two devices are never blindly overwritten: a panel asks which side to keep, and the replaced version is kept as a backup. Details: [docs/cloud-sync.md](docs/cloud-sync.md).
+- Installable PWA with offline drawing.
+- UI languages include English, 日本語, 中文 and toki pona.
+- Optional sync through your own OneDrive gallery. The app requests access to its own `Apps/WeebPaint/` folder. See [cloud sync and troubleshooting](docs/cloud-sync.md).
 
-## Cloud sync status (2026-08-28)
+## If OneDrive sign-in fails
 
-WeebPaint supports OneDrive sync, and existing authorizations work. What is broken right now is onboarding: OneDrive has a supplier-side fault that blocks new sign-ins from getting drive access.
-
-Since late August 2026, a newly granted `Files.ReadWrite.AppFolder` authorization gets 403 `serviceReadOnly` on every OneDrive request, while grants made months ago keep working — verified with the same code and account minutes apart. The app-folder consent path appears to skip a one-time provisioning step on Microsoft's side. We reported it in [Microsoft Q&A 5983388](https://learn.microsoft.com/en-us/answers/questions/5983388/personal-onedrive-newly-consented-apps-get-403-acc); two independent reproductions so far, no Microsoft response yet. See also [Q&A 5982450](https://learn.microsoft.com/en-us/answers/questions/5982450/onedrive-account-returning-accessdenied-servicerea) (a Microsoft moderator attributes the 403s to a Graph service-side problem) and [rclone#9794](https://github.com/rclone/rclone/issues/9794).
-
-A workaround is known — granting the app full-drive access once provisions the folder permanently — but this app will not ask users for full-drive permission; app-folder-only access is deliberate and permanent. Until Microsoft fixes provisioning, use WeebPaint without signing in: everything else works, files stay on the device, and .ora export works as backup. This section will be updated when the situation changes. Details: [docs/cloud-sync.md](docs/cloud-sync.md).
+You can keep drawing without signing in. Save a local .ora file to keep the layers. In August 2026 we observed a [OneDrive issue with newly granted permissions](docs/cloud-sync.md#august-2026-sign-in-issue). If you see `403 serviceReadOnly`, keep a local copy until you can verify sync.
 
 ## Shortcuts and gestures
 
-Shortcuts follow Procreate / Photoshop / Blender where possible. The authoritative list is in-app: menu → "Shortcuts", updated automatically each release. A generated copy: [docs/shortcuts.md](docs/shortcuts.md).
+See [shortcuts and touch gestures](https://weebpaint.com/manual/#keys) or [中文快捷键和手势](https://weebpaint.com/manual/zh/#keys). The tables use the same bindings as the in-app **Shortcuts** panel. A [generated English copy](docs/shortcuts.md) is also available in this repository.
 
 Basics: `B` brush, `E` eraser, two-finger tap undo, three-finger tap redo, pinch to zoom / rotate, `Ctrl+S` save (also pushes to the cloud when signed in).
 
@@ -84,10 +83,9 @@ Open https://weebpaint.com/ in the browser, then:
 
 Planned, in no particular order:
 
-- Blender link: edit a texture in WeebPaint, push it into Blender's memory over local WebRTC.
 - Optional AI tools (line-art cleanup, upscaling) with a user-supplied API key, stored locally.
 - Painting directly on 3D models.
-- Smudge / color-mixing brushes; textured brushes.
+- Color-mixing brushes and textured brushes.
 - Seamless-tile preview for texture work.
 - Storage providers and mirrors usable in mainland China.
 

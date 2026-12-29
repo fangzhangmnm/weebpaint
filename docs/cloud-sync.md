@@ -6,9 +6,9 @@
 
 WeebPaint syncs artworks through the signed-in user's own OneDrive. There is no WeebPaint server.
 
-## Current status (2026-08-28): new sign-ins are blocked by a OneDrive-side fault
+## August 2026 sign-in issue
 
-Newly granted authorizations fail: every OneDrive request returns 403 `serviceReadOnly`. Authorizations granted months ago keep working, which is why the app looks fine on devices that signed in earlier.
+In the August 2026 tests, newly granted authorizations returned 403 `serviceReadOnly` on every OneDrive request. Older authorizations continued working. These observations describe that incident.
 
 What was tested (2026-08-23/24, same machine, personal Microsoft accounts):
 
@@ -19,7 +19,7 @@ What was tested (2026-08-23/24, same machine, personal Microsoft accounts):
 
 We reported it: [Microsoft Q&A 5983388](https://learn.microsoft.com/en-us/answers/questions/5983388/personal-onedrive-newly-consented-apps-get-403-acc). As of 2026-08-28 the thread has two independent reproductions (2026-08-26 and 2026-08-27, one calling it a recent regression) and no Microsoft response. Related reports: [Microsoft Q&A 5982450](https://learn.microsoft.com/en-us/answers/questions/5982450/onedrive-account-returning-accessdenied-servicerea), where a Microsoft moderator attributes the 403s to a Graph service-side problem, and [rclone#9794](https://github.com/rclone/rclone/issues/9794).
 
-Consequence: signing in works, but a new user's drive access does not. Until this clears, use the app without signing in — local storage, PWA offline mode, and .ora export / import are unaffected. This page will be updated when the situation changes.
+If you encounter this error, save a local .ora copy before switching devices.
 
 ## What sync does
 
@@ -31,9 +31,9 @@ Consequence: signing in works, but a new user's drive access does not. Until thi
 
 ## Encryption
 
-- Optional and per artwork: set a password on an artwork in the gallery.
+- Encryption is optional. The gallery password can unlock multiple encrypted artworks.
 - An encrypted artwork is stored as an encrypted container both locally and in the cloud; plaintext is not written to persistent storage.
-- The password is held in memory only — closing the tab forgets it; it is never uploaded or saved. A forgotten password cannot be recovered.
+- By default the gallery password is forgotten when the tab closes. You can opt in to remembering it on this device for up to 30 days and forget it earlier in the gallery menu.
 - Artworks without a password are stored unencrypted in your own OneDrive.
 
 ## Sync on your own deployment
