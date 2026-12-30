@@ -14,8 +14,8 @@ export const chapters = [
      '**多翻几次。** 刚点完眼睛就可以试试 [menu|菜单] → **画布** → [flip-horizontal|水平翻转]。换个方向看，有没有一只眼睛突然显得太高？下巴还落在中线上吗？每次大改完，再翻过来看一眼。这个操作会翻转所有图层，想回到原来的朝向就再翻一次。'],
     ['If the face looks straight ahead, try moving the far eye closer to the outline. On the sketch layer, choose [lasso|Lasso], select **Freehand lasso** and circle the whole eye, eyebrow included.',
      '明明想画侧脸，看起来却像正脸？试试把远处那只眼睛往脸的轮廓挪。在草稿层选 [lasso|套索]，用 **自由套索** 连眉毛带眼睛一起圈起来。'],
-    ['Choose [free-transform|Transform / Move] (**T**). Drag the eye across, then use **Free transform** to narrow it. Try a bigger change than you think you need. Apply it and zoom out. Use [arrow-undo|Undo] to compare the two versions.',
-     '点 [free-transform|变换 / 移动]（**T**）。先把眼睛挪过去，再用 **自由变换** 把它压窄。可以故意多改一点。确认后缩小画布看整张脸，再点 [arrow-undo|撤销] 比较前后。'],
+    ['Choose [free-transform|Transform / Move] (**T**). Move the eye toward the outline, then choose **Perspective transform**. Drag one corner inward to narrow the outer end of the eye. Adjust the other corners to follow the turn of the face. Apply it and zoom out. Use [arrow-undo|Undo] to compare the two versions.',
+     '点 [free-transform|变换 / 移动]（**T**）。先把眼睛挪过去，再选 **透视变换**。把靠近外眼角的一个角点往里拖，让眼尾窄一点。再微调另外几个角点，让眼睛顺着脸的转向走。确认后缩小画布看整张脸，再点 [arrow-undo|撤销] 比较前后。'],
     ['If the whole cheek needs to move, clear the selection and tap the [finger|Finger] tool. Open the first dropdown on its toolbar, choose **Liquify** and set the mode to **Push**. Use a broad brush to move the cheek and jaw together. Follow the new contour with a few fresh strokes. Repeat until the turn of the head reads clearly.',
      '如果整边脸颊都得跟着动，取消选区，点 [finger|手指]。打开工具条上第一个下拉菜单，选 **液化**，把模式调到 **推**。把笔头调大，连脸颊带下巴一起推。顺着新轮廓补几笔。再看眼睛的位置，来回改几次，直到看得出头转过去了。']
   ]],
