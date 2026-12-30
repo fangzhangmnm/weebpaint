@@ -19,6 +19,7 @@ import { DOC_KINDS } from "./identifiers.ts";   // 文档种类表（store 0.16�
 import { zipReadEntry } from "./backend/zip.ts";
 import { appEncryption } from "./encryption.ts";   // 加密器官（store 收同一实例；app 侧消费直连它，不经 store）
 import { getPassword } from "./crypto-state.ts";
+import { guardStore } from "./seal-guard.ts";   // 存盘前核对口令（2026-12-29）
 import { wirePreferences, initPreferences, setGalleryLayerLive } from "./app-prefs.ts";
 import { wireAppState, initAppState, appState } from "./app-state.ts";
 import { readSlate } from "@internal/gallery";   // activeIdentifier 守卫输入（P5：本机回执条真相）
@@ -145,12 +146,13 @@ export type AppStorePort = Pick<Store, "file" | "zip" | "files" | "collection" |
 //   谁还攥着旧 collection 句柄谁就吃 StoreDisposedError（响亮死是契约，不是失败）。
 export type GalleryBackend = { kind: "live"; store: AppStorePort } | { kind: "none" };
 let _storeFull: Store | null = null;           // 全 Store（含 dispose）——**出生即 kind:none**（店懒出生：attach 才建）
+let _face: Store | null = null;                // 交给 app 和图库界面的那一面 = 同一个 store，file / zip 出来的每一份都带口令守卫（seal-guard.ts）
 export function galleryBackend(): GalleryBackend {
-  return _storeFull ? { kind: "live", store: _storeFull } : { kind: "none" };
+  return _face ? { kind: "live", store: _face } : { kind: "none" };
 }
 export function requireStore(): AppStorePort {
-  if (!_storeFull) throw new Error("requireStore() with no gallery backend — this path is structurally gallery-only (kind:none reached it = bug)");
-  return _storeFull;
+  if (!_face) throw new Error("requireStore() with no gallery backend — this path is structurally gallery-only (kind:none reached it = bug)");
+  return _face;
 }
 /** 有活店？店懒出生后的不变量：_storeFull≠null ⇔ attachment attached（无预建店无 boot 窗口）。
  *  P3 sunset：hasGallery 的真相源。 */
@@ -196,6 +198,7 @@ setGalleryLayerLive(false);   // P6 cascade：**恒无库起步**（gallery scop
  *  广播 wp:gallery-changed（笔架等持句柄消费者在 app.ts 监听重挂）。旧实例的 dispose 由调用方（attachment 器官）负责。 */
 export async function _swapStoreForGallery(next: Store | null): Promise<void> {
   _storeFull = next;
+  _face = next && guardStore(next, (b) => appEncryption.isEncryptedBlob(b));
   _wireCollections();
   setGalleryLayerLive(next != null);   // P6 cascade：无库 → gallery scope 读写落 device 层
   await Promise.all([initPreferences(), initAppState()]);   // wirePreferences 重调已重置 ready 门（app-prefs 不 import 本文件，无环）

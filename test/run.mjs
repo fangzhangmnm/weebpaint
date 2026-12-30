@@ -83,6 +83,7 @@ import "./reference-icons.test.mjs";      // 0830 参考窗图标 SSoT：id 全�
 import "./resample-bytes.test.mjs"; // 字节重采样：面积平均严格box/alpha加权/限幅
 import "./png-codec.test.mjs"; // PNG 接缝（UPNG 内脏）：低α无损roundtrip/pHYs
 import "./password-verifier.test.mjs";
+import "./drawing-passwords.test.mjs";   // 2026-12-29 图库里可以有不同口令的画：口令归谁、存盘前核对
 import "./remember-password.test.mjs";   // 2026-10-17 在这台设备上记住密码（≤ 30 天）
 import "./csp-guard.test.mjs";
 import "./storage-whitelist.test.mjs";   // 2026-10-21 持久层显式白名单（家族规程；CLAUDE.md 同名表）

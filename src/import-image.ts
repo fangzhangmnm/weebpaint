@@ -23,7 +23,6 @@ import { decodeOraToPainting } from "./backend/ora.ts";
 import { appEncryption } from "./encryption.ts";
 import { stripSessionExt } from "./config.ts";
 import { unlockImportedContainer } from "./enc-thumbs.ts";
-import { onPasswordVerified, setPassword } from "./crypto-state.ts";
 import { galleryBackend } from "./app-store.ts";
 import { setTool, updateLassoToolbar } from "./toolbar.ts";
 import { openChoiceSheet } from "./sheets.ts";
@@ -278,35 +277,32 @@ async function importOraFileAsNew(file: File) {
   // 旧 doc 先落盘（openItem/newDoc 同款；此前这条路径缺它）：不落盘的话上面挽留门「应用并继续」
   //   刚 commit 的填色会随 adoptAsNew（clearHistory+load 换内容）直接蒸发——sheet 就成了谎报；
   //   顺带堵上「.ora 导入丢当前画未 autosave 编辑」的同源旧洞。
-  if (session.dirty) await session.save();
+  if (session.dirty && !(await session.save())) return;   // 没存成 = 不换画布（save 已说为什么）
   const nm = stripSessionExt(file.name.replace(/\.zip$/i, "")) || t("nd.untitled");   // 加密容器叫 X.ora.zip → 两层都去掉
   // 外来文件可能是加密容器（可能用与图库不同的密码）→ busy 外解锁 + 显式密码解，
-  //   装入时再记口令（见下）。
+  //   口令跟着这幅画走，不当成图库口令。
   let plain: Blob = file;
   let sealedWith: string | null = null;   // 来的时候是加密容器 → 它的口令
   if (await appEncryption.isEncryptedBlob(file)) {   // 便宜嗅探（不解密）→ 分流。无库也活着（0.1.0 立户闭环：分叉床垫拆除）
     // 解锁循环一次尝试 = 一次解密，成功那次的明文直接拿来用（旧版要全量解两遍）。
-    const got = await unlockImportedContainer(file);
+    const got = await unlockImportedContainer(file, file.name);
     if (!got) { setStatus(t("mi.importCancelledNeedPw"), true); return; }
     plain = got.plain;
     sealedWith = got.pw;
   }
   // busy 普查（v0.10.3）：解码大 ora + adopt（wp2.load 灌入）是重活；上面的解锁循环（交互）已在 busy 外。
-  let refused = false, noGallery = false;
+  let refused = false, noGallery = false, name = nm;
   await withBusy(t("mi.importingBusy", { name: nm }), async () => {
     const loaded = await decodeOraToPainting(plain);
     if (session.refuseIfTooNew(loaded)) { refused = true; return; }   // 更新 major 的画：导入同样会读错 → 拒（通知条已说）
     noGallery = galleryBackend().kind === "none";   // 装入那一刻再问（开机挂图库可能刚好在上面解码时完成）
     if (noGallery) {   // 总账 #117：没有图库 = 没有地方自动存，开成没有家的画，由人存成文件
-      if (sealedWith != null) setPassword(sealedWith);   // 会话口令：之后存成文件 / 下载仍封成容器（同 openLocalFile 的加密原位打开）
-      session.adoptAsTransient(loaded, nm, { dirty: false, encrypted: sealedWith != null });
-    } else {
-      if (sealedWith != null) onPasswordVerified(nm, sealedWith);   // 按落库 name 记忆（全局空→上位 / 否则 per-name 覆盖）
-      session.adoptAsNew(loaded, nm);
-    }
+      session.adoptAsTransient(loaded, nm, { dirty: false, sealedWith });
+    } else if (sealedWith != null) name = await session.importSealed(loaded, nm, file, sealedWith);   // 加密的：原来那份容器原样进库（总账 #118）
+    else session.adoptAsNew(loaded, nm);
   });
   if (refused) return;
-  setStatus(t(noGallery ? "mi.openedNoGallery" : "mi.imported", { name: nm }), noGallery);
+  setStatus(t(noGallery ? "mi.openedNoGallery" : "mi.imported", { name }), noGallery);
   setGalleryOpen(false);
 }
 

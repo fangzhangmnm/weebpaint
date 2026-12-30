@@ -22,7 +22,7 @@
 | 开机，文件夹图库 / 无库 / itch / 备用版 | 直接恢复 | 不罩 |
 | 回前台 | 闸门 + `onForeground`（拉设置、快进） | 快进在途时闸门加入它 |
 | 回线 | `onCloudMaybeBack` + 老的一串 | 选了离线：走 reconnect，老的一串在 `catchUp` 里补 |
-| 打开 .ora（`intakeOraDoc`；v0.15.4） | 能原位写回 → `openLocalFile`（file 家）；不能 → 解码后看有没有图库 | 有 = `adoptAsNew`（gallery 家，首存进库）；没有 = `adoptAsTransient`（没有家，不自动存，按存走 `settleToFile`）|
+| 打开 .ora（`intakeOraDoc`；v0.15.4） | 能原位写回 → `openLocalFile`（file 家）；不能 → 解码后看有没有图库 | 有 = `adoptAsNew`（gallery 家，首存进库），来的是加密容器 = `importSealed`（v0.15.5：容器原样写进库、读回来对过，再换画布）；没有 = `adoptAsTransient`（没有家，不自动存，按存走 `settleToFile`）|
 | 从图片 / 剪贴板新建（`importImageAsNewDoc`；v0.15.4） | 解码、缩放 → 看有没有图库 | 有 = `newDoc`；没有 = `newTransientDoc({ from })`，一来就算有改动 |
 | 没有家的画，之后连上图库 | `adoptTransientIntoGallery` | 带着名字的沿用（撞名加后缀）；加密的走 `saveAs`，封成容器再进库 |
 
@@ -72,7 +72,18 @@
 | 存为本地 .ora（这份是明文、没有加密）| 显式那一行，明文 |
 | 导出图片 / psd | 按钮上写着那句话；格式天然明文；`.ora` 工程格式走这里也是容器 |
 | 录像 mp4 | 下载前面上明说，取消不导 |
-| 没有图库时打开的加密 .ora.zip：存成文件 / 下载 / 崩溃快照（v0.15.4）| `_packSessionContainer` 用会话口令封成容器；口令不在 = 抛，不写明文 |
+| 没有图库时打开的加密 .ora.zip：存成文件 / 下载 / 崩溃快照（v0.15.4）| `_packSessionContainer` 用这幅画自己的口令封成容器；口令不在 = 抛，不写明文 |
+
+## 口令：图库的一把，和单幅自己的（v0.15.5）
+
+> as-of v0.15.5 / 2026-12-29（Claude Code）。来由、边界、测试见 `20261229-drawing-passwords-review.md`。
+
+| 动作 | 走哪 |
+|---|---|
+| 打开加密的画 / 口令对不上时人按存 | `unlockDrawing`：试记着的（解预览，O(1)）→ 试图库的 → 问。验过的交 `filePassword`：过得了图库的校验值 = 图库的；过不了 = 只归这一幅；图库没有校验值 = 只归这一幅，人勾了才设成图库的 |
+| 存一幅加密的画（所有入口） | app 拿到的 store 都带 `seal-guard`：先拿现在的口令解原来那份的预览，解不开 = 抛，不写 → 同步库封容器（O(画)）→ 落盘 |
+| 后台保存、口令对不上 | 状态行说明，改动留在内存里；不弹面板 |
+| 更改图库密码 | 旧口令打得开的逐件重封；打不开的（有自己口令）不动，报件数 |
 
 ## 锁：图库里的画默认只读（修改锁；v0.14.59 起，v0.14.64 理成「一张表、各层都查」）
 

@@ -10,6 +10,7 @@ const read = (p) => fs.readFileSync(p, "utf8");
 const MAGIC = new Uint8Array([0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c]);
 const ports = {
   pack: async (o) => new Blob([MAGIC, o.dataBytes]),
+  open: async (b) => b.slice(MAGIC.length),
   isContainer: async (b) => { const h = new Uint8Array(await b.slice(0, 6).arrayBuffer()); return MAGIC.every((v, i) => h[i] === v); },
 };
 const locked = () => new Error("LOCKED");
@@ -28,6 +29,13 @@ describe("加密作品另存 = 容器", () => {
     let err = null;
     try { await sealForSaveAs(new Blob(["plain"]), null, "副本", "pw", { ...ports, pack: async () => new Blob(["plain"]) }, locked); } catch (e) { err = e; }
     eq(err?.message, "LOCKED");
+  });
+  it("封出来的用同一把口令解不开、或者解出来大小不对：抛错，不写", async () => {
+    for (const open of [async () => null, async () => new Blob(["pla"])]) {
+      let err = null;
+      try { await sealForSaveAs(new Blob(["plain"]), null, "副本", "pw", { ...ports, open }, locked); } catch (e) { err = e; }
+      assert(/does not open with its own password/.test(err?.message ?? ""), String(err));
+    }
   });
   it("saveAs：加密分支走封口、存的是封口的结果，不带明文头片", () => {
     const src = read("src/session-state.ts");

@@ -250,7 +250,7 @@ async function changePasswordFlow(): Promise<void> {
   const oldP = oldPw, newP = newPw;
   await galleryFlow(async () => {
     let report: ChangePasswordReport = { moved: [], kept: [] };
-    let partial = 0;
+    let partial = 0, own = 0;
     await withBusy(t("gs.changePwScanning"), async () => {
       const manifest = await walkLibrary(
         (folder) => snapshotFolderOnce((f, cb) => requireStore().files.watchFolder(f, cb), folder),
@@ -260,7 +260,11 @@ async function changePasswordFlow(): Promise<void> {
       const targets: string[] = [];
       for (const fr of manifest.files) {
         if (!(fr.syncState != null && isCachedSyncState(fr.syncState as never))) continue;   // 只重封本机有字节的（云端未缓存的 rekey 也会拒 no-local）
-        try { if (await requireStore().file(fr.identifier, { mode: "existing" }).isEncrypted()) targets.push(fr.identifier); }
+        try {
+          const f = requireStore().file(fr.identifier, { mode: "existing" });
+          if (!(await f.isEncrypted())) continue;
+          if (await f.verifyPassword(oldP)) targets.push(fr.identifier); else own++;   // 旧图库密码打不开 = 这幅有自己的密码 → 不动它、不登记旧钥（2026-12-29）
+        }
         catch (e) { reportError(new Error(`[change-password] isEncrypted probe failed for ${fr.identifier}: ` + String(e)), "log"); }
       }
       report = await runChangePassword({
@@ -278,8 +282,9 @@ async function changePasswordFlow(): Promise<void> {
       }
     });
     const n = String(report.moved.length), m = String(report.kept.length), k = String(partial);
-    if (report.kept.length > 0 || partial > 0) setStatus(t("gs.changePwDoneKept", { n, m, k }), true);
-    else setStatus(t("gs.changePwDone", { n }));
+    const ownNote = own > 0 ? t("gs.changePwOwn", { n: String(own) }) : "";
+    if (report.kept.length > 0 || partial > 0) setStatus(t("gs.changePwDoneKept", { n, m, k }) + ownNote, true);
+    else setStatus(t("gs.changePwDone", { n }) + ownNote, own > 0);
     gallery.refresh();
   });
 }
@@ -422,15 +427,8 @@ export function initGalleryShell(ctx: AppContext) {
       gallery.refresh();
       return;
     }
-    // 在**当前夹**找一件本地加密作品 → 交互解锁（busy 外 prompt + verifyPassword 验 peek + 记忆）。
-    //   本夹一件都没有 → 收下未验证的密码当统一密码（用到时自然验证，错了会重问）。
-    //   刻意只看当前夹：列举唯一面 = watchFolder，不做全库扫描。
-    //   （v415 前这里读死了的 sessions 库 → 恒找不到，永远走下面的未验证分支。）
-    try {
-      if (await gallery.requestUnlock()) { setStatus(t("gs.unlocked")); gallery.refresh(); return; }
-    } catch (_) {}
-    // v0.4.11（真机 2.3）：有 verifier（跟账号走）→ 输入并校验；三错给唯一的重置出口。
-    //   旧病：本夹无本地加密件时未验证密码被直接坐实成全局——错密码随后被 encrypt 复用 = 两套密码 softlock。
+    // 先看图库自己设过密码没有（verifier，跟账号走；user 2026-12-29「当然得先看是不是图库自己没有过盐」）。
+    //   设过 → 输入并校验；三错给唯一的重置出口。不再拿当前夹里的一幅画来验：那幅可能有自己的密码。
     if (hasVerifier()) {
       for (let attempt = 0; attempt < 3; attempt++) {
         const pw = await promptPassword({ title: t("gs.unlockTitle"), message: attempt > 0 ? t("gs.pwWrongRetry") : t("gs.unlockVerifierMsg"), offerRemember: true });
@@ -440,8 +438,10 @@ export function initGalleryShell(ctx: AppContext) {
       if (await openConfirmSheet(t("gs.resetPwTitle"), t("gs.resetPwMsg"))) { clearVerifier(); await forgetRemembered().catch(() => {}); setStatus(t("gs.pwResetDone")); }
       return;
     }
-    const pw = await promptPassword({ title: t("gs.unlockTitle"), message: t("gs.unlockNoLocalMsg") });
-    if (pw != null) { setPassword(pw); setStatus(t("gs.pwRecorded")); gallery.refresh(); }
+    //   没设过 → 没有图库密码可输（以前这里收下没验过的密码当图库密码 = 输错的字也坐实）。当前夹里有加密的画就解那一幅；面板上可以勾「也设成这个图库的密码」。
+    const one = await gallery.requestUnlock().catch((e: unknown) => { reportError(e instanceof Error ? e : new Error(String(e)), "log"); return false; });
+    setStatus(isUnlocked() ? t("gs.unlocked") : one ? t("gs.unlockedOne") : t("gs.changePwNoVerifier"), !one);
+    gallery.refresh();
   });
 
   els.galleryMenuForgetPw?.addEventListener("click", () => {

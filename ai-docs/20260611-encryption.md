@@ -2,6 +2,7 @@
 
 > as-of v236 / 2026-06-12。规范出处：`MyPWAPatterns/docs/20260602-encryption-model.md` + ADR-0012（含 2026-06-12 修订）。
 > 本文记 WebPaint 落地的实现形态、决定与待验项。代码与本文矛盾时信代码。
+> 口令怎么记、怎么问、存盘前怎么核对，v0.15.5 起以 `20261229-drawing-passwords-review.md` 为准（下文的 `onPasswordVerified` 已经没有了）。edited by Claude Code 2026-12-29
 
 ## 字节布局（文件名明文 + .zip，文件体换壳）
 

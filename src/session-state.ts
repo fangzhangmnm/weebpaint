@@ -48,7 +48,9 @@ import { sessionFileName, sessionBareName, stripSessionExt } from "./config.ts";
 import { serializedToolStatePatch, desk } from "./workbench-state.ts";
 import { getBlenderSyncState, applyBlenderSyncState } from "./blender-sync.ts";
 import { ensureNewPassword, ensureUnlocked, unlockImportedContainer, isFreshPasswordSetup, rollbackFreshPassword } from "./enc-thumbs.ts";
-import { setPassword, getPassword, setFilePassword } from "./crypto-state.ts";
+import { setPassword, getPassword, getLocalDocPassword, setLocalDocPassword } from "./crypto-state.ts";
+import { filePassword } from "./password-policy.ts";
+import { DrawingPasswordError } from "./seal-guard.ts";
 import { sealForSaveAs } from "./exit-seal.ts";
 import { note as diagNote } from "./diag-log.ts";
 import { shouldCapture, checkpointKey, planRingEviction, ringBudget, isNewSitting, type CheckpointTrigger, type RingEntryMeta } from "./checkpoint-policy.ts";
@@ -215,15 +217,15 @@ interface TransientOpts {
   name?: string;
   /** 这份内容还没有一份存着的 .ora（崩溃恢复、图片变成的画）= true；刚从用户自己的 .ora 原样打开 = false。 */
   dirty: boolean;
-  /** 来的时候是加密容器：之后存成文件 / 下载 / 崩溃快照 / 收进图库都仍是容器。口令要先进内存（setPassword）。 */
-  encrypted?: boolean;
+  /** 来的时候是加密容器 = 它的口令：之后存成文件 / 下载 / 崩溃快照 / 收进图库都仍是容器、仍是这把。只跟着这幅画，不当成图库口令。 */
+  sealedWith?: string | null;
 }
 function _enterTransient(o: TransientOpts): void {
   _homeAuth.setHome({ kind: "transient", ...(o.name ? { name: o.name } : {}) });
   _transientName = o.name ? null : galleryDefaultName();
   _luggageTag = mintLuggageTag(); _snapSerial = _editSerial;
   _isLazyBlankSession = false;
-  _enc.encrypted = o.encrypted === true;
+  _enc.encrypted = o.sealedWith != null; setLocalDocPassword(o.sealedWith ?? null);
   if (o.dirty) { _homeAuth.markFileDirty(); _editSerial++; }   // 脏到首次真保存为止 + 盲快照马上有东西可拍
   _recomputePhase();
   updateSaveStatus();
@@ -233,7 +235,7 @@ function beginTransientBlank(): void { _enterTransient({ dirty: false }); }
 /** 没有图库时装入一张外面来的画（打开 .ora / 崩溃快照恢复；有图库走 adoptAsNew）：装入字节但**不安家**
  *  ——没有图库就没有地方可以自动存，登记成图库家 = 自动保存去找不存在的库（总账 #117）。用户经 settle 存成文件。
  *  es 不绑（残影墙同 openLocalFile：_esMuted 立墙防跨写）。 */
-function adoptAsTransient(loaded: LoadedDoc, name: string, o: { dirty: boolean; encrypted: boolean }): void {
+function adoptAsTransient(loaded: LoadedDoc, name: string, o: { dirty: boolean; sealedWith: string | null }): void {
   _esMuted = true;   // 墙②先立再换内容（openLocalFile 同款）
   adoptModel(loaded);
   releaseDocLock();          // 不走 _setActive：云关自愈红线——currentFile 一个指头都不碰
@@ -296,7 +298,7 @@ async function openLocalFile(handle: LocalFileHandle): Promise<File | null> {
   let plainForDecode: Blob = file;
   let encOpen: { pw: string } | null = null;
   if (await appEncryption.isEncryptedBlob(file)) {
-    const got = await unlockImportedContainer(file);
+    const got = await unlockImportedContainer(file, file.name);
     if (!got) { setStatus(t("mi.importCancelledNeedPw"), true); return null; }
     plainForDecode = got.plain;
     encOpen = { pw: got.pw };
@@ -306,12 +308,12 @@ async function openLocalFile(handle: LocalFileHandle): Promise<File | null> {
   if (!hasWeebPaintTraces(loaded)) return file;   // 外来 ora（Krita 等）→ 导入为新 doc，绝不原位覆写别人的文件
   if (!(await _gateFillOnSwitch())) return null; // 挽留门：fill 预览挂着 → 应用/丢弃/取消（user 2026-08-21）
   if (!(await leaveLocalDoc())) return null;    // 已在无地且脏 → 先问（保存/丢弃/取消）
-  if (es.isDirty()) await saveNow();   // 旧 store doc 先落盘（openItem 同款；无地时已被上一行清场）
+  if (es.isDirty() && !(await saveNow())) return null;   // 旧 store doc 先落盘（openItem 同款；无地时已被上一行清场）；没存成 = 不换（saveNow 已说为什么）
   _esMuted = true;   // 墙②先立再换内容：adoptModel 之后 canvas 就不再是 es._name 的像素了
   adoptModel(loaded);
   _setActive(null); _isLazyBlankSession = false;   // 先离旧家（释放锁 + 清持久 currentFile）
   _enc.encrypted = encOpen != null;
-  if (encOpen) setPassword(encOpen.pw);            // 会话密码：后续原位写回打包容器用
+  setLocalDocPassword(encOpen?.pw ?? null);        // 这个文件自己的口令：后续原位写回打包容器用；不当成图库口令
   _homeAuth.setHome({ kind: "file", handle, fileName: file.name, lastSeenMtime: file.lastModified });
   _luggageTag = mintLuggageTag(); _snapSerial = _editSerial;   // T-crash：新家现铸新牌（旧牌上面 leaveLocalDoc 已焚）
   // 打开点快照（P4 §2.7：file 家 revert 锚；session 级挂行李牌，正常关闭随牌焚）——字节现成（刚读的文件），
@@ -324,11 +326,11 @@ async function openLocalFile(handle: LocalFileHandle): Promise<File | null> {
   return null;
 }
 
-/** 不住图库的画（file / transient）加密打包（0828「扩展到文件」）：明文 ora + peek → 加密容器。密码=会话密码（打开解锁/加密
+/** 不住图库的画（file / transient）加密打包（0828「扩展到文件」）：明文 ora + peek → 加密容器。密码=这幅画自己那把（打开解锁/加密
  *  动词时进驻）；密码不在（理论不可达：enc 态必伴密码）→ 响亮抛，绝不静默写明文。 */
 async function _packSessionContainer(bytes: Blob, peek: Blob | null, fileName: string): Promise<Blob> {
-  const pw = getPassword(null);
-  if (!pw) throw new Error("encrypted document has no session password (locked?) — refusing to write plaintext");
+  const pw = getLocalDocPassword();
+  if (!pw) throw new Error("encrypted document has no password in memory (locked?) — refusing to write plaintext");
   return appEncryption.packContainer({
     dataBytes: new Uint8Array(await bytes.arrayBuffer()),
     fileName: stripSessionExt(fileName.replace(/\.zip$/i, "")),
@@ -390,7 +392,7 @@ async function leaveLocalDoc(): Promise<boolean> {
       if (!(kind === "file" ? await saveLocalFileNow() : await settleToFile())) return false;
     }
   }
-  if (_localHomeKind()) { _homeAuth.setHome(null); _dropLuggage(); _transientName = null; }   // sheet 期间可能已被别的入口换家（原代码同样只清引用）
+  if (_localHomeKind()) { _homeAuth.setHome(null); _dropLuggage(); _transientName = null; setLocalDocPassword(null); }   // sheet 期间可能已被别的入口换家（原代码同样只清引用）
   updateSaveStatus();
   return true;
 }
@@ -581,7 +583,8 @@ function adoptModel(loaded: LoadedDoc) {
 // 结果 import 走了 existing → **导入同名 .ora 会静默覆盖已有作品**（活的数据丢失）。
 // 拆成两个函数后，意图写在名字里，调用方不可能选错。
 
-/** 外部导入：装入一个解好的 doc，作为**新身份**。首存 mode:"new"（撞名抛，不静默覆盖）。 */
+/** 外部导入：装入一个解好的 doc，作为**新身份**。首存 mode:"new"（撞名抛，不静默覆盖）。
+ *  ⚠ 只给明文来的画：首存写的是明文。来的是加密容器走 importSealed。 */
 function adoptAsNew(loaded: LoadedDoc, name: string) {
   requireStore();   // 图库家必须真有图库：没有就在这里停（什么都还没换），不装进一幅存不了的画。没有图库走 adoptAsTransient（#117）
   _adoptCommon(loaded, name, { create: true });
@@ -591,6 +594,27 @@ function adoptAsNew(loaded: LoadedDoc, name: string) {
   //   导入件的快照在它下一次从图库被打开时封（那时字节已在）。要改成"导入即封"得先 await 一次保存，
   //   属于行为变更，攒着 escalate，不在清理批里夹带。
 }
+/** 外面来的加密画进图库（打开 .ora.zip / 加密的崩溃快照；user 2026-12-29 批）：**原来那份容器的字节原样进库**，口令还是它自己那把，明文一个字节都不落。
+ *  loaded = 用 pw 从 container 解出来、已经解好码的画（= pw 真打得开它）。先写、读回来逐字节对过，再换画布；哪一步不成就抛，画布上还是原来那幅。
+ *  装上之后照 es.adopted 的老规矩算有改动：紧接着的兜底保存会把这幅画重新编码、用**同一把**口令再封一次（seal-guard 先核对过），所以库里那份不会一直和原文件逐字节一样。
+ *  返回进库的名字（撞了加后缀）。 */
+async function importSealed(loaded: LoadedDoc, name: string, container: Blob, pw: string): Promise<string> {
+  const bare = await uniqueNameFor(name), id = toFull(bare);
+  await requireStore().zip(id, { mode: "new" }).save(container, { tryPush: false });   // 容器 = 库原样透传。推照明文导入的节律（人按存 / 退出）
+  const atRest = await _file(bare).getEncryptedBlob();
+  if (!atRest || !(await _sameBytes(atRest, container))) throw new Error(t("enc.importMismatch", { name: bare }));
+  await filePassword(id, pw);
+  _adoptCommon(loaded, bare, {});
+  _enc.encrypted = true; updateSaveStatus();   // _adoptCommon 里的 _refreshEncrypted 不等；先立上，别留一段「当成明文」的窗口
+  void _captureCheckpoint(bare, "gallery-open");
+  return bare;
+}
+async function _sameBytes(a: Blob, b: Blob): Promise<boolean> {
+  if (a.size !== b.size) return false;
+  const [x, y] = (await Promise.all([a.arrayBuffer(), b.arrayBuffer()])).map((v) => new Uint8Array(v));
+  return x.every((v, i) => v === y[i]);
+}
+
 /** A1（user 2026-08-28 拍板 a）：挂库成功后，开着的 transient 画自动安家进新图库——
  *  「有库时新画自动创建身份」既有拍板的延伸：连接图库的手势就是安家意图，不再问。
  *  file 家不动（已有家）；无开画/gallery 家 = no-op。返回新身份名（null = 无事可做）。 */
@@ -684,8 +708,8 @@ async function _readCheckpointEntry(id: string): Promise<{ blob: Blob; at: numbe
       : await ringGet(id);
     if (!rec || !rec.bytes) return null;
     if (!rec.encrypted) return { blob: rec.bytes, at: rec.at };
-    // 加密档两种家（0828 扩域）：gallery=per-name 密码；file 家（name=null）=会话密码。
-    const pw = getPassword(name);
+    // 加密档两种家（0828 扩域）：gallery=按身份取；file 家（name=null）=这个文件自己那把。
+    const pw = _docPassword(name);
     if (!pw) return null;                                // 锁定 → 调用方提示「需要密码」
     const plain = await appEncryption.tryDecryptEncryptedBlob(rec.bytes, pw);
     return plain ? { blob: plain, at: rec.at } : null;
@@ -746,27 +770,45 @@ async function _gateFillOnSwitch(): Promise<boolean> {
 }
 
 // ---- 保存（本地）----
-async function saveNow(opts: { implicit?: boolean; commitPending?: boolean } = {}) {
+/** 开着的这幅现在用哪把口令：住图库的按身份取，不住图库的取它自己那把。 */
+const _docPassword = (name: string | null): string | null => (name ? getPassword(toFull(name)) : getLocalDocPassword());
+
+/** 跑一次保存；口令守卫拦下来（记着的口令解不开这幅画原来那份）∧ 是人按的 → 问这幅画的口令，对了再跑一次。取消 / 后台保存 = 照抛，改动留在内存里。
+ *  面板弹不出来（人按的，但正盖着 busy 罩子）= 同取消。 */
+async function _withDrawingPassword(implicit: boolean, run: () => Promise<void>): Promise<void> {
+  try { await run(); }
+  catch (e) {
+    const name = _activeName();
+    if (implicit || !name || !(e instanceof DrawingPasswordError)) throw e;
+    if (!(await ensureUnlocked(name).catch(() => false))) throw e;
+    await run();
+  }
+}
+const _saveFailText = (e: unknown, key: "ss.saveFailed" | "ss.pushFailed"): string => (e instanceof DrawingPasswordError ? t("ss.savePwMismatch") : t(key, { error: errMsg(e) }));
+
+/** 返回 false = 该存的没存进去（已说为什么），内存里的改动还在：要换画布的调用方必须停下。 */
+async function saveNow(opts: { implicit?: boolean; commitPending?: boolean } = {}): Promise<boolean> {
   // 保存 = 送回家（P1 2026-08-26）：按家派发，表 = doc-home.saveRoute（矩阵契约测试钉）。
   //   file+implicit=noop：静默写用户磁盘文件违背 Windows 文件语义（Alt+F4 = 不保存，human 拍板）。
   const route = saveRoute(docHome(), opts);
-  if (route === "noop") return;
-  if (route === "file-writeback") { await saveLocalFileNow(); return; }
+  if (route === "noop") return true;
+  if (route === "file-writeback") return saveLocalFileNow();
   if (route === "settle") {   // transient 显式保存 = 安家仪式（P2）；空白不弹 picker（没内容可安）
     if (!_docIsBlankUnnamed()) await settleToFile(); else setStatus(t("ss.blankNothingToSave"));
-    return;
+    return true;
   }
-  if (!_activeName()) return;   // gallery 家恒有名；防御保持旧守卫
-  if (_docIsBlankUnnamed()) return;
-  if (editMode.hasPendingTransient()) { if (opts.implicit) return; editMode.applyPendingTransient(); }
+  if (!_activeName()) return true;   // gallery 家恒有名；防御保持旧守卫
+  if (_docIsBlankUnnamed()) return true;
+  if (editMode.hasPendingTransient()) { if (opts.implicit) return true; editMode.applyPendingTransient(); }
   if (opts.commitPending && !opts.implicit) commitFillNow();   // 显式保存入口（Ctrl+Shift+S 等）自带收口
   updateSaveStatus();
   try {
-    await es.flushLocal();   // encode（+peek）→ store.file.save({tryPush:false})；只落本地（consent-safe）
+    await _withDrawingPassword(!!opts.implicit, () => es.flushLocal());   // encode（+peek）→ store.file.save({tryPush:false})；只落本地（consent-safe）
                              // desk 不进 need：内容脏时顺手被 _buildOraMeta 捞走，不自己驱动落盘（v409）
     setStatus(t("ss.saved", { name: _activeName() ?? "" }));
     checkQuotaAndWarn();
-  } catch (e) { reportError(new Error("[session] save failed: " + String(e)), "log"); setStatus(t("ss.saveFailed", { error: errMsg(e) })); }
+    return true;
+  } catch (e) { reportError(new Error("[session] save failed: " + String(e)), "log"); setStatus(_saveFailText(e, "ss.saveFailed"), true); return false; }
   finally { updateSaveStatus(); }
 }
 
@@ -804,7 +846,7 @@ async function saveAndPush() {
     //   理由（user 2026-07-14）：「至少可以改时间戳，不然用户点了 save 看到时间戳没动会觉得坏了」。
     //   顺带把当前 desk 捞进 ora（_buildOraMeta → syncRuntimeForSave + Serialize）。
     //   冲突/错误经 store 的 ui bundle surface。
-    await es.forceSaveAndPush();
+    await _withDrawingPassword(false, () => es.forceSaveAndPush());
     await _refreshEncrypted();   // 面上选了「云端覆盖本地」= 整份换了：别的设备可能加密过 / 解除过（F-148）
     // 别无条件报「已同步」：push 失败在 store 内部被 catch 成 banner，这里**不会**抛。
     //   唯一可靠的判据是 es.isPushPending()（v433）——它是 save() 返回的 pushed 一路带上来的。
@@ -812,7 +854,7 @@ async function saveAndPush() {
       : es.isPushPending() ? t("ss.savedNotPushed", { name })
       : t("ss.synced", { name }));
     gallery.refresh();
-  } catch (e) { reportError(new Error("[cloud] push failed: " + String(e)), "log"); setStatus(t("ss.pushFailed", { error: errMsg(e) })); }
+  } catch (e) { reportError(new Error("[cloud] push failed: " + String(e)), "log"); setStatus(_saveFailText(e, "ss.pushFailed"), true); }
   finally { _pushInFlight = false; updateSaveStatus(); }
 }
 
@@ -841,7 +883,7 @@ async function _encryptFileHome(): Promise<void> {
     }
     const h = await pickSaveOraFile(suggested, { encrypted: true });   // 先 picker 后 encode（gesture 纪律，settle 同款）
     if (!h) { setStatus(t("ss.cancelled")); return; }
-    setPassword(pw);
+    setPassword(pw); setLocalDocPassword(pw);
     const { bytes, peek } = await _encodeCurrentOraWithPeek();
     await withBusy(t("ss.encryptingBusy", { name: fh.fileName }), async () => {
       const container = await appEncryption.packContainer({ dataBytes: new Uint8Array(await bytes.arrayBuffer()), fileName: stripSessionExt(fh.fileName), ext: "ora", peek: peek ? new Uint8Array(await peek.arrayBuffer()) : null, password: pw });
@@ -982,9 +1024,14 @@ async function exitCanvasToGallery() {
   if (name) {
     // v409（D-Q6）：退出**只有内容脏/push-pending 才推**；只改 desk（无像素编辑）→ 不推不落本地，
     //   下次开 revert 到上次保存的快照。user 2026-07-14：「退出应该只有 contentdirty 才强制推云，workspace dirty 可抛」。
-    await withBusy(t("ss.savingBusy", { name }), async () => {
-      try { await es.flushAndPush(); } catch (e) { reportError(new Error("[exit] save failed: " + String(e)), "log"); }
-    });
+    //   口令守卫拦下来的：busy 之外问这幅画的口令，对了再存；取消 → 落到下面「重试 / 丢弃」。
+    const flush = async (what: string) => {
+      let err: unknown = null;
+      await withBusy(t("ss.savingBusy", { name }), async () => { try { await es.flushAndPush(); } catch (e) { err = e; reportError(new Error(`[exit] ${what} failed: ` + String(e)), "log"); } });
+      return err;
+    };
+    const save = async (what: string) => { if ((await flush(what)) instanceof DrawingPasswordError && await ensureUnlocked(name)) await flush(what); };
+    await save("save");
     // 内存脏没落成（保存失败/取消）→ 显式问重试/丢弃，绝不无条件宣布干净（K2 红线）。
     while (es.isDirty() && !_docIsBlankUnnamed()) {
       const choice = await lockSyncGate({
@@ -992,7 +1039,7 @@ async function exitCanvasToGallery() {
         actions: [{ label: t("ss.retrySave"), value: "retry", primary: true }, { label: t("ss.exitDiscard"), value: "discard" }],
       });
       if (choice !== "retry") break;
-      await withBusy(t("ss.savingBusy", { name }), async () => { try { await es.flushAndPush(); } catch (e) { reportError(new Error("[exit] retry failed: " + String(e)), "log"); } });
+      await save("retry");
     }
     gallery.setFolder(pathFolder(name));
   }
@@ -1010,7 +1057,7 @@ async function exitCanvasToGallery() {
 async function newDoc({ name, w, h, layer0Name, layer0Pixels }: { name: string; w: number; h: number; layer0Name?: string; layer0Pixels?: Uint8ClampedArray }): Promise<boolean> {
   if (!(await _gateFillOnSwitch())) return false;   // 挽留门：fill 预览挂着 → 应用/丢弃/取消（user 2026-08-21）
   if (!(await leaveLocalDoc())) return false;   // 无地且脏 → 问；取消 = 不新建
-  if (es.isDirty()) await saveNow();
+  if (es.isDirty() && !(await saveNow())) return false;   // 没存成 = 不换画布（saveNow 已说为什么）
   // busy 普查（v0.10.3）：load 灌入 + 首存 encode 是重活（照片导入的 layer0Pixels 是整幅位图）；
   //   交互门（上面的无地确认/脏保存）已过，此段无 sheet。
   return await withBusy(t("ss.creatingDocBusy", { name }), async () => {
@@ -1081,7 +1128,7 @@ async function openItem(item: { name: string }) {   // name = 裸名（gallery.t
   }
   if (!(await _gateFillOnSwitch())) return;   // 挽留门：fill 预览挂着 → 应用/丢弃/取消（user 2026-08-21）
   if (!(await leaveLocalDoc())) return;   // 无地且脏 → 问；取消 = 不开
-  if (es.isDirty()) await saveNow();
+  if (es.isDirty() && !(await saveNow())) return;   // 没存成 = 不换画布（saveNow 已说为什么）
   // 开画顺带把 4 个 settings/state collection 拉云对齐（v409，user 2026-07-14：「开画作的时候可以顺便
   //   并行 pullandreconcile 下，fire and forget 不用 await」）。**绝不 await**：对齐是锦上添花，
   //   不该让开画等网络（且离线/local-only 内部本就 no-op）。
@@ -1211,18 +1258,18 @@ async function saveAs(newName: string): Promise<void> {
   //   store 对「已是容器」原样透传，新文件落本地、上云都是密文；明文一个字节都不落。
   const wasEncrypted = _enc.encrypted;
   const active = _activeName();
-  const pw = wasEncrypted ? (active ? getPassword(toFull(active)) : getPassword(null)) : null;
+  const pw = wasEncrypted ? _docPassword(active) : null;
   if (wasEncrypted && !pw) throw new Error(t("ss.saveAsLockedEnc"));   // 先拦：下面 encode 大画要秒级，别白跑
   const { bytes, peek } = await _encodeCurrentOraWithPeek();
   // 另存为=写**新身份** → mode:"new"（撞名不静默覆盖；topbar 已 files.occupied 预检，这里 store 层再兜底红线）。
   if (wasEncrypted) {
-    const container = await sealForSaveAs(bytes, peek, stripSessionExt(newName), pw, { pack: (o) => appEncryption.packContainer(o), isContainer: (b) => appEncryption.isEncryptedBlob(b) }, () => new Error(t("ss.saveAsLockedEnc")));
-    if (getPassword(toFull(newName)) !== pw) setFilePassword(toFull(newName), pw!);   // 这幅用的不是统一口令：新身份记同一把，之后的保存才封得对
+    const container = await sealForSaveAs(bytes, peek, stripSessionExt(newName), pw, { pack: (o) => appEncryption.packContainer(o), isContainer: (b) => appEncryption.isEncryptedBlob(b), open: (b, p) => appEncryption.tryDecryptEncryptedBlob(b, p) }, () => new Error(t("ss.saveAsLockedEnc")));
     await requireStore().zip(toFull(newName), { mode: "new" }).save(container, { tryPush: true });
+    if (getPassword(toFull(newName)) !== pw) await filePassword(toFull(newName), pw!);   // 这幅用的不是图库口令：新身份记同一把，之后的保存才封得对
   } else {
     await requireStore().zip(toFull(newName), { mode: "new" }).save(bytes, { tryPush: true, hint: peek ? { peek } : undefined });
   }
-  if (_localHomeKind()) { _homeAuth.setHome(null); _dropLuggage(); _transientName = null; }   // 收编：内容已进库（就是刚写的字节），不算丢弃，无需问
+  if (_localHomeKind()) { _homeAuth.setHome(null); _dropLuggage(); _transientName = null; setLocalDocPassword(null); }   // 收编：内容已进库（就是刚写的字节），不算丢弃，无需问
   _setActive(newName); _isLazyBlankSession = false; _recomputePhase();
   es.adopted(toFull(newName));   // es 切到新名（内容即新名的；下轮 autosave 若跑=同内容 re-save，无害）。边界转全名。
   _esRebound();
@@ -1308,7 +1355,7 @@ async function _refreshInner(name: string): Promise<RefreshStatus> {
 async function checkCloudOnce(g: RefreshGuard): Promise<void> {
   const name = _activeName();
   if (!name || _isLazyBlankSession) return;
-  if (_enc.encrypted && !getPassword(name)) return;   // 锁着的加密件：不解不比，保存时再裁
+  if (_enc.encrypted && !_docPassword(name)) return;   // 锁着的加密件：不解不比，保存时再裁
   const st = await refreshOpenDoc(g);
   diagNote("doc", `gate check: ${st}`);
   if (st !== "dirty" || g.abandoned() || _activeName() !== name) return;
@@ -1400,6 +1447,8 @@ function setName(name: string | null, opts: { persist?: boolean } = {}) {
 // ---- 公开 session 对象（app.js 兼容面）----
 export const session = {
   enc: _enc,
+  /** 开着的这幅是加密的、而它的口令不在内存里（锁着）。 */
+  get passwordMissing(): boolean { return _enc.encrypted && !_docPassword(_activeName()); },
   encryptCurrent, decryptCurrent,
   /** doc 的家（P1 2026-08-26，唯一身份读面）：null=无 doc（图库态）。消费点 switch home.kind
    *  （exhaustive + assertNever）——旧 `session.name`/`session.localFile` 已私有化，别加回来：
@@ -1430,7 +1479,7 @@ export const session = {
   gateFillOnSwitch: _gateFillOnSwitch,
   save: saveNow, saveAndPush, resumeOwedPush,
   // adopt 的两个意图显式分开（别再合成一个带 flag 的）：import=新身份 / revert=既有身份。
-  adoptAsNew, adoptAsExisting,
+  adoptAsNew, adoptAsExisting, importSealed,
   /** 格式版本纪律：解完码、装入之前调（导入 / 崩溃恢复 / 回滚快照等 session 外的打开入口）。true = 拒开，调用方别再往下走。 */
   refuseIfTooNew,
   adoptAsTransient,   // 没有图库时装入外面来的画：打开 .ora（import-image）/ 崩溃恢复（crash-banner）
@@ -1441,11 +1490,11 @@ export const session = {
   async readEncryptedBytes(): Promise<EncryptedBlob | Blob | null> {
     const name = _activeName();
     if (!name) {   // 不住图库的加密画（文件家 / 没有家）：按现在的内容封一份（口令不在 = null，绝不给明文）
-      if (!_localHomeKind() || !_enc.encrypted || !getPassword(null)) return null;
+      if (!_localHomeKind() || !_enc.encrypted || !getLocalDocPassword()) return null;
       const { bytes, peek } = await _encodeCurrentOraWithPeek();
       return _packSessionContainer(bytes, peek, _fileHome()?.fileName ?? _transientLabel());
     }
-    await saveNow();                              // 未保存编辑先落盘（seal 会在写入前包壳 → 落地即密文）
+    if (!(await saveNow())) return null;          // 未保存编辑先落盘（seal 会在写入前包壳 → 落地即密文）；没存成就不给旧的那份冒充
     return await _file(name).getEncryptedBlob();
   },
   /** 当前 doc 的完整 .ora 字节（**明文**；2026-08-21「导出与另存」hub 的「存为本地 .ora」用）。
@@ -1576,7 +1625,7 @@ export function initSession(ctx: AppContext) {
   //   bgJobs 每轮重排队 = 天然 defer，谓词翻 false 后下个空闲窗自动补上。saveNow 的显式路径
   //   有自己的 hasPendingTransient 门（:284），此处是 idle 路径的对应门。crash-safety flush 不受此门。
   ctx.bgJobs.register("autosave", 5, () => {
-    if (es.isDirty() && !ctx.isMidOperation()) void es.flushLocal();
+    if (es.isDirty() && !ctx.isMidOperation()) void es.flushLocal().catch((e) => { if (!(e instanceof DrawingPasswordError)) throw e; setStatus(t("ss.savePwMismatch"), true); });   // 口令对不上：说出来，改动还在，人按存会问
     return "done";
   }, { minIdleMs: AUTOSAVE_IDLE_MS });
   // T-crash 盲快照（P2 2026-08-26，verdicts §2.2）：autosave 的「按家分发」T 腿——
@@ -1596,7 +1645,7 @@ export function initSession(ctx: AppContext) {
           //   密码不在（理论不可达）→ 跳拍 + log，绝不降级明文。
           let put: Blob = bytes;
           if (_enc.encrypted) {
-            if (!getPassword(null)) { reportError(new Error("[t-crash] encrypted document locked — snapshot skipped (never plaintext)"), "log"); return; }
+            if (!getLocalDocPassword()) { reportError(new Error("[t-crash] encrypted document locked — snapshot skipped (never plaintext)"), "log"); return; }
             put = await _packSessionContainer(bytes, peek, name);
           }
           // encode 的 await 间隙可能换家/领养——对指纹再写，别把别的画写进这张牌。

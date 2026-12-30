@@ -11,7 +11,6 @@
 
 import { unlockImportedContainer } from "./enc-thumbs.ts";
 import { appEncryption } from "./encryption.ts";
-import { setPassword } from "./crypto-state.ts";
 import { crashStore, type CrashRecordMeta } from "./crash-store.ts";
 import { session } from "./session-state.ts";
 import { decodeOraToPainting } from "./backend/ora.ts";
@@ -52,29 +51,29 @@ async function _recover(m: CrashRecordMeta): Promise<void> {
   try {
     if (!(await session.gateFillOnSwitch())) { void putBack(); return; }   // fill 预览挂着 → 三选；取消=不恢复
     if (!(await session.leaveLocalDoc())) { void putBack(); return; }     // file/transient 家且脏 → 三键挽留；取消=不恢复
-    if (session.dirty) await session.save();                               // 当前画先落盘（openItem 同款）
+    if (session.dirty && !(await session.save())) { void putBack(); return; }   // 当前画先落盘（openItem 同款）；没存成 = 不换画布，快照放回
     // 加密 file 家的快照=容器（0828 扩域：明文永不落 IDB）→ 恢复先解锁（busy 外交互；取消=放回）。
     let recBytes = bytes, sealedWith: string | null = null;
     if (await appEncryption.isEncryptedBlob(bytes)) {
-      const got = await unlockImportedContainer(bytes);
+      const got = await unlockImportedContainer(bytes, m.name);
       if (!got) { void putBack(); setStatus(t("mi.importCancelledNeedPw"), true); return; }
       recBytes = got.plain; sealedWith = got.pw;
     }
-    const base = stripSessionExt(m.name) || t("nd.untitled");
+    const base = stripSessionExt(m.name.replace(/\.zip$/i, "")) || t("nd.untitled");   // 加密容器叫 X.ora.zip → 两层都去掉（同 import-image）
     if (!hasGallery()) {
       // 云关（Editor Only 姿态）：图库不可见——恢复为 transient（立即标脏 + 重挂 T-crash），
       //   用户经保存按钮 settle 成文件。落进看不见的图库 = 数据蟑螂旅馆，不做。
       const loaded = await withBusy(t("cb.recoveringBusy", { name: base }), () => decodeOraToPainting(recBytes));
       if (session.refuseIfTooNew(loaded)) { void putBack(); return; }   // 更新 major 写的快照：拒开、快照放回（通知条已说）
-      if (sealedWith != null) setPassword(sealedWith);   // 加密着的快照恢复出来仍是加密的画：再拍快照、存成文件都是容器
-      session.adoptAsTransient(loaded, base, { dirty: true, encrypted: sealedWith != null });
+      session.adoptAsTransient(loaded, base, { dirty: true, sealedWith });   // 加密着的快照恢复出来仍是加密的画：再拍快照、存成文件都是容器
       setStatus(t("cb.recoveredTransient", { name: base }), true);
       return;
     }
     const name = await uniqueNameFor(`${base}${t("cb.recoveredSuffix")}`);
     const loaded = await withBusy(t("cb.recoveringBusy", { name }), () => decodeOraToPainting(recBytes));
     if (session.refuseIfTooNew(loaded)) { void putBack(); return; }
-    session.adoptAsNew(loaded, name);   // 新身份 + es 记脏：恢复出的 doc 视为 dirty 直到首次真保存
+    if (sealedWith != null) await session.importSealed(loaded, name, bytes, sealedWith);   // 加密的快照：容器原样进库，不落明文
+    else session.adoptAsNew(loaded, name);   // 新身份 + es 记脏：恢复出的 doc 视为 dirty 直到首次真保存
     await setGalleryOpen(false);
     setStatus(t("cb.recovered", { name }), true);
   } catch (e) {

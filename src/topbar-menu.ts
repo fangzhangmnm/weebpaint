@@ -22,7 +22,6 @@
 
 import { session } from "./session-state.ts";
 import { homeDisplayName } from "./doc-home.ts";
-import { isUnlocked } from "./crypto-state.ts";
 import { checkpointAgeMinutes, humanCheckpointTime } from "./checkpoint-policy.ts";
 import { els } from "./els.ts";
 import { openInputSheet, openConfirmSheet, openChoiceSheet, lockSyncGate } from "./sheets.ts";
@@ -287,7 +286,7 @@ export function initTopbarMenu(ctx: AppContext) {
     const entries = await session.listCheckpoints();
     if (!entries.length) {
       // 加密作品的快照按密文存；锁定/密码不对时解不出 → 说清楚是"要密码"，别含糊成"没有快照"。
-      setStatus(session.enc.encrypted && !isUnlocked() ? t("tm.revertFailedNeedPassword") : t("tm.noOpenSnapshot"), true);
+      setStatus(session.passwordMissing ? t("tm.revertFailedNeedPassword") : t("tm.noOpenSnapshot"), true);
       return;
     }
     // 显示人话（拍板：「回到 今天 14:02（打开时）」）；新→旧，cap 8 档。
@@ -314,7 +313,7 @@ export function initTopbarMenu(ctx: AppContext) {
       await session.capturePreRevert().catch((e: unknown) => reportError(new Error("[checkpoint] pre-revert capture failed: " + String(e)), "warning"));
       const cp = await session.readCheckpointEntry(picked);
       if (!cp || !cp.blob) {
-        setStatus(session.enc.encrypted && !isUnlocked() ? t("tm.revertFailedNeedPassword") : t("tm.noOpenSnapshot"), true);
+        setStatus(session.passwordMissing ? t("tm.revertFailedNeedPassword") : t("tm.noOpenSnapshot"), true);
         return;
       }
       const ageMin = checkpointAgeMinutes(cp.at, Date.now());

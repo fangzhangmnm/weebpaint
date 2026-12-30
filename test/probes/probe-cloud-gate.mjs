@@ -16,6 +16,12 @@ const eq = (a, b, what) => { if (a !== b) { failures.push(what); console.error(`
 const ok = (c, what) => eq(!!c, true, what);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const only = process.argv[2] ?? "all";
+/** 照人的做法加密开着的画：图库没设过密码 → 「设图库密码」面板输两遍（v0.15.5 起，内存里没对过校验值的口令不会被拿去加密）。 */
+const encryptAs = async (d, pw) => {
+  const done = d.page.evaluate(() => globalThis.__wpProbe.session.encryptCurrent());
+  for (let i = 0; i < 2; i++) { const f = d.page.locator("input[type=password]:visible").first(); await f.waitFor({ timeout: 10000 }); await sleep(150); await f.fill(pw); await d.page.keyboard.press("Enter"); await sleep(500); }
+  await done;
+};
 const PW = "probe-only-password";
 const unsyncedNotice = (d) => d.page.evaluate(() => document.querySelector('[data-notice-id="unsynced"]')?.textContent ?? "");
 
@@ -287,8 +293,7 @@ if (only === "all" || only === "enc") {
   const A = await device(drive);
   const p = await A.prepare();
   const setAns = (dd, pw) => dd.page.evaluate((v) => globalThis.__wpProbe.setPassword(v), pw);
-  await setAns(A, PW);
-  await A.page.evaluate(() => globalThis.__wpProbe.session.encryptCurrent());
+  await encryptAs(A, PW);
   await A.settled(); await sleep(600);
   ok(drive.items.has(`${p}.ora.zip`), `云端是容器（${[...drive.items.keys()].filter((k) => !k.startsWith(".")).join(" ")}）`);
   const second = async () => {
@@ -350,8 +355,7 @@ if (only === "all" || only === "enc") {
     await D.page.waitForFunction(() => globalThis.__wpProbe.galleryAttachment.state().kind === "attached");
     await D.page.evaluate((x) => globalThis.__wpProbe.session.open({ name: x }), q); await D.settled();
     eq((await D.state()).enc, false, "前提：第二台开着明文");
-    await setAns(C, PW);
-    await C.page.evaluate(() => globalThis.__wpProbe.session.encryptCurrent()); await C.settled(); await sleep(500);
+    await encryptAs(C, PW); await C.settled(); await sleep(500);
     await setAns(D, PW);
     const r = await D.page.evaluate(() => globalThis.__wpProbe.session.refreshOpenDoc());
     eq(r, "fast-forwarded", "第二台快进");
@@ -402,8 +406,7 @@ if (only === "all" || only === "exit") {
   const drive = fakeDrive();
   const A = await device(drive);
   const p = await A.prepare();
-  await A.page.evaluate((v) => globalThis.__wpProbe.setPassword(v), PW);
-  await A.page.evaluate(() => globalThis.__wpProbe.session.encryptCurrent()); await A.settled(); await sleep(500);
+  await encryptAs(A, PW); await A.settled(); await sleep(500);
   ok(await isContainerOn(A, drive.items.get(`${p}.ora.zip`)?.bytes), "前提：云端是容器");
 
   await A.page.evaluate(() => globalThis.__wpProbe.session.saveAs("副本")); await A.settled(); await sleep(500);

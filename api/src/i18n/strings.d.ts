@@ -4440,6 +4440,11 @@ export declare const S: {
         readonly ja: "保存に失敗しました：{error}";
         readonly tok: "awen li pakala: {error}";
     };
+    readonly "ss.savePwMismatch": {
+        readonly zh: "没有保存：现在的密码打不开这幅画原来那份。再按一次保存，输入这幅画的密码；改动还在";
+        readonly en: "Not saved: the current password doesn't open the stored copy of this drawing. Save again and enter this drawing's password; your changes are still here";
+        readonly ja: "保存していません：今のパスワードでは保存済みのこの絵を開けません。もう一度保存して、この絵のパスワードを入力してください。変更は残っています";
+    };
     readonly "ss.noDocCannotSave": {
         readonly zh: "没打开作品，无法保存";
         readonly en: "No artwork open; cannot save";
@@ -6690,23 +6695,16 @@ export declare const S: {
         readonly ja: "暗号化作品のロックを解除しました（パスワードはメモリのみ、ページを閉じると消去）";
         readonly tok: "sitelen len li open. nimi len li awen lon tenpo ni taso. sina pini e ilo la mi weka e ona.";
     };
+    readonly "gs.unlockedOne": {
+        readonly zh: "已解开这幅画（这个图库自己还没设过密码）";
+        readonly en: "Unlocked this drawing (the gallery itself has no password yet)";
+        readonly ja: "この絵のロックを解除しました（ギャラリー自体にはまだパスワードがありません）";
+    };
     readonly "gs.unlockTitle": {
         readonly zh: "解锁加密作品";
         readonly en: "Unlock encrypted works";
         readonly ja: "暗号化作品のロック解除";
         readonly tok: "o open e sitelen len";
-    };
-    readonly "gs.unlockNoLocalMsg": {
-        readonly zh: "本地暂无加密作品可验证——密码先收下，用到时自动验证";
-        readonly en: "No local encrypted work to verify against — the password is saved for now and verified automatically when needed";
-        readonly ja: "ローカルに検証できる暗号化作品がありません——パスワードは先に保存し、使用時に自動で検証します";
-        readonly tok: "sitelen len li lon ala ilo ni la mi ken ala lukin e nimi len. mi awen e ona. mi lukin e ona lon tenpo kepeken.";
-    };
-    readonly "gs.pwRecorded": {
-        readonly zh: "已记下密码（打开加密作品时验证）";
-        readonly en: "Password recorded (verified when opening an encrypted work)";
-        readonly ja: "パスワードを記録しました（暗号化作品を開くときに検証）";
-        readonly tok: "mi awen e nimi len. mi lukin e ona lon tenpo pi open sitelen.";
     };
     readonly "gs.unlockVerifierMsg": {
         readonly zh: "输入图库密码（跟账号走）。忘记 = 内容永久找不回，没有后门";
@@ -6809,6 +6807,11 @@ export declare const S: {
         readonly en: "Password changed: {n} re-sealed, {m} still on the old password ({k} folders listed incompletely)";
         readonly ja: "パスワードを変更：{n} 件を再封印、{m} 件は旧パスワードのまま（{k} フォルダは一覧が不完全）";
         readonly tok: "nimi awen li ante: sitelen {n} li jo e len sin, sitelen {m} li awen e nimi awen pi tenpo pini (poki {k} li lukin ala pini)";
+    };
+    readonly "gs.changePwOwn": {
+        readonly zh: "；另有 {n} 件用自己的密码，没有动";
+        readonly en: "; {n} more use their own password and were left alone";
+        readonly ja: "。ほかに {n} 件は専用のパスワードのため変更していません";
     };
     readonly "gc.redirectReadyMsg": {
         readonly zh: "已保存到本机。接下来会跳到微软登录页，登录后自动回来。";
@@ -8608,10 +8611,40 @@ export declare const S: {
         readonly en: "Wrong password — try again";
         readonly ja: "パスワードが違います。もう一度";
     };
-    readonly "enc.enterGalleryPw": {
-        readonly zh: "输入图库密码。密码只存在内存里，关页即忘。";
-        readonly en: "Enter the gallery password. It lives only in memory and is forgotten when the page closes.";
-        readonly ja: "ギャラリーのパスワードを入力。メモリにのみ保持され、ページを閉じると消えます。";
+    readonly "enc.unlockEither": {
+        readonly zh: "输入图库密码。这幅画要是有自己的密码，就输它自己的。密码只存在内存里，关页即忘。";
+        readonly en: "Enter the gallery password — or this drawing's own password if it has one. Passwords live only in memory and are forgotten when the page closes.";
+        readonly ja: "ギャラリーのパスワードを入力。この絵に専用のパスワードがある場合はそちらを。メモリにのみ保持され、ページを閉じると消えます。";
+    };
+    readonly "enc.rememberGalleryOnly": {
+        readonly zh: "「记住」只记图库密码。";
+        readonly en: " “Remember” only applies to the gallery password.";
+        readonly ja: "「記憶する」はギャラリーのパスワードだけが対象です。";
+    };
+    readonly "enc.unlockOwn": {
+        readonly zh: "图库密码打不开这幅画，它有自己的密码。输入这幅画的密码（只管这一幅，关页即忘）。";
+        readonly en: "The gallery password doesn't open this drawing; it has its own. Enter this drawing's password (used for this drawing only, forgotten when the page closes).";
+        readonly ja: "ギャラリーのパスワードではこの絵を開けません。専用のパスワードを入力してください（この絵だけに使い、ページを閉じると消えます）。";
+    };
+    readonly "enc.unlockUnsalted": {
+        readonly zh: "这个图库还没设过密码。输入这幅画自己的密码（只管这一幅，关页即忘）。";
+        readonly en: "This gallery has no password yet. Enter this drawing's own password (used for this drawing only, forgotten when the page closes).";
+        readonly ja: "このギャラリーにはまだパスワードがありません。この絵のパスワードを入力してください（この絵だけに使い、ページを閉じると消えます）。";
+    };
+    readonly "enc.alsoGallery": {
+        readonly zh: "也设成这个图库的密码（以后在这里加密的画都用它）";
+        readonly en: "Also make it this gallery's password (used for everything you encrypt here from now on)";
+        readonly ja: "このギャラリーのパスワードにもする（今後ここで暗号化する絵はすべてこれを使います）";
+    };
+    readonly "enc.drawingPassword": {
+        readonly zh: "这幅画的密码";
+        readonly en: "This drawing's password";
+        readonly ja: "この絵のパスワード";
+    };
+    readonly "enc.importMismatch": {
+        readonly zh: "写进图库的「{name}」和原文件对不上，没有打开它；原文件没动";
+        readonly en: "“{name}” written to the gallery does not match the original file, so it was not opened; the original file is untouched";
+        readonly ja: "ギャラリーに書き込んだ「{name}」が元のファイルと一致しないため、開きませんでした。元のファイルはそのままです";
     };
     readonly "enc.unlockImportTitle": {
         readonly zh: "解锁导入的加密文件";

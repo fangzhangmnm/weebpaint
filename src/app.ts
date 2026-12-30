@@ -144,11 +144,13 @@ const prefsReady: Promise<unknown> = bootAttachFromRegistry()
 // ---- 启动 ----
 // 加密（ADR-0012）：密码弹窗接线 —— crypto-state 无 DOM，composition root 把 in-app
 // 输入 sheet 注入进去（守「无系统对话框」红线）。必须在任何 decode 之前（boot load 可能是加密作品）。
-setPasswordPrompt(async ({ title, message, offerRemember, purpose }) => {
+setPasswordPrompt(async ({ title, message, offerRemember, purpose, forDrawing, onAlsoGallery }) => {
   // 2026-10-21 真表单（user「口令面板改成真表单让 Edge 密码管理器记住 做，全家做」）：账号字段 = 当前图库 id（密码管理器按它记 / 填），设 / 换口令走 new-password
-  const r = await openInputSheetEx(title || t("mi.enterPassword"), "", { placeholder: t("mi.galleryPassword"), password: purpose === "new" ? "new" : "current", account: activeGalleryId(), message: message || "",
-    checkbox: offerRemember && rememberAvailable() ? { label: t(rememberSharedBucket() ? "enc.rememberDeviceSharedBucket" : "enc.rememberDevice"), checked: rememberChoice() } : undefined });   // 2026-10-17：验得了的统一密码面板给勾，默认不勾；2026-11-03 备用版勾旁多一句共桶披露
+  const r = await openInputSheetEx(title || t("mi.enterPassword"), "", { placeholder: t(forDrawing ? "enc.drawingPassword" : "mi.galleryPassword"), password: purpose === "new" ? "new" : "current", account: forDrawing ? `${activeGalleryId()}/${forDrawing}` : activeGalleryId(), message: message || "",
+    checkbox: offerRemember && rememberAvailable() ? { label: t(rememberSharedBucket() ? "enc.rememberDeviceSharedBucket" : "enc.rememberDevice"), checked: rememberChoice() }
+      : onAlsoGallery ? { label: t("enc.alsoGallery"), checked: false } : undefined });   // 2026-10-17：验得了的统一密码面板给勾，默认不勾；2026-11-03 备用版勾旁多一句共桶披露
   setRememberChoice(offerRemember && rememberAvailable() ? !!r?.checked : false);   // 不给勾的面板一律清掉勾态（流程里只有最后一个面板给勾）
+  if (r) onAlsoGallery?.(!!r.checked);
   return r ? r.value : null;
 });
 // 「在这台设备上记住密码」（src/remember-password.ts；user 2026-10-17，≤ 30 天）。keeper 只在这里递进去。
