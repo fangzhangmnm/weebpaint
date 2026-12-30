@@ -10,6 +10,8 @@ export const chapters = [
      '用手指画时，在 [menu|菜单] → **设置** 打开 **单指绘画**。用两根手指移动、旋转或缩放画布。双指轻点撤销，三指轻点重做。']
   ]],
   ['move', 'Try different proportions', '用套索和液化改比例', [
+    ['**Flip early and often.** As soon as the eyes are in, try [menu|Menu] → **Canvas** → [flip-horizontal|Flip horizontal]. Look at the face again. Does one eye suddenly sit too high? Is the chin still on the center line? Flip again after a big change. This flips every layer together, so repeat the command to return to the original orientation.',
+     '**多翻几次。** 刚点完眼睛就可以试试 [menu|菜单] → **画布** → [flip-horizontal|水平翻转]。换个方向看，有没有一只眼睛突然显得太高？下巴还落在中线上吗？每次大改完，再翻过来看一眼。这个操作会翻转所有图层，想回到原来的朝向就再翻一次。'],
     ['If the face looks straight ahead, try moving the far eye closer to the outline. On the sketch layer, choose [lasso|Lasso], select **Freehand lasso** and circle the whole eye, eyebrow included.',
      '明明想画侧脸，看起来却像正脸？试试把远处那只眼睛往脸的轮廓挪。在草稿层选 [lasso|套索]，用 **自由套索** 连眉毛带眼睛一起圈起来。'],
     ['Choose [free-transform|Transform / Move] (**T**). Drag the eye across, then use **Free transform** to narrow it. Try a bigger change than you think you need. Apply it and zoom out. Use [arrow-undo|Undo] to compare the two versions.',
@@ -28,8 +30,10 @@ export const chapters = [
   ['layers', 'Fill, shade and highlight', '铺底色，画阴影和高光', [
     ['Hide the rough layers. In the line art’s **Layer menu**, turn on **Reference layer**. Make a new layer and use [chevron-down|Move layer down] to place it under the lines. Start with one area, such as the hair.',
      '隐藏草稿。在线稿的 **图层菜单** 里打开 **参考层**。新建一层，点 [chevron-down|下移图层] 把它放到线稿下面。先画一块，比如头发。'],
-    ['Tap the color swatch (**C**). Choose [lasso|Lasso] → [paint-bucket|Paint bucket] (**G**) and tap inside the hair in wand mode. Return to [pencil|Brush] to apply. Give the skin its own base layer so you can shade it independently.',
-     '点色块（**C**）挑底色。点 [lasso|套索] → [paint-bucket|油漆桶]（**G**），在魔棒模式下点头发里面。切回 [pencil|笔刷] 确认填色。皮肤的底色另放一层，方便分开画阴影。'],
+    ['**A gap in the bangs?** Try the smart fill before you draw a line across it. Pick a color (**C**), then choose [lasso|Lasso] → [paint-bucket|Paint bucket] (**G**). In wand mode, choose **Line-art closing** and tap inside the hair. The bucket can bridge small gaps without adding a stroke to your drawing.',
+     '**刘海的线没接上？先别补。** 试试智能油漆桶。点色块（**C**）挑底色，选 [lasso|套索] → [paint-bucket|油漆桶]（**G**）。在魔棒模式下选 **线稿闭合**，点一下头发里面。油漆桶能跨过一些小缺口，线稿上那段刻意留的空白还在。'],
+    ['If color spills onto the face, open [wrench|Algorithm settings] and increase **Gap closing distance** a little. If two strands get separated where they should join, lower it. For a pale rim along the ink, try **Under-line bleed** on **Auto**. Check the preview, then switch to [pencil|Brush] to apply. Give the skin its own base layer.',
+     '如果底色漏到脸上，点 [wrench|算法设置]，把 **闭合距离** 调大一点。两绺本该连通的头发被隔开了，就调小一点。线边露白时，试试把 **填到线下** 设成 **自动**。看好预览，切回 [pencil|笔刷] 确认填色。皮肤的底色另放一层。'],
     ['Add a layer directly above the hair color and turn on **Clip** in its layer menu. Paint a hard shadow across the hair. Use the **Airbrush** for a soft gradient on another clipped layer, then add highlights. The base color sets the boundary, and you can hide each pass to compare.',
      '在头发底色正上方加一层，从这一层的菜单打开 **剪贴蒙版**。先画一块边缘清楚的阴影，再加一层剪贴，用 **喷枪** 扫渐变，最后加高光。底色决定边界，每一步都能单独藏起来看效果。']
   ]],
