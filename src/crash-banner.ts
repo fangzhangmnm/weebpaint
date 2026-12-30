@@ -11,6 +11,7 @@
 
 import { unlockImportedContainer } from "./enc-thumbs.ts";
 import { appEncryption } from "./encryption.ts";
+import { setPassword } from "./crypto-state.ts";
 import { crashStore, type CrashRecordMeta } from "./crash-store.ts";
 import { session } from "./session-state.ts";
 import { decodeOraToPainting } from "./backend/ora.ts";
@@ -53,11 +54,11 @@ async function _recover(m: CrashRecordMeta): Promise<void> {
     if (!(await session.leaveLocalDoc())) { void putBack(); return; }     // file/transient 家且脏 → 三键挽留；取消=不恢复
     if (session.dirty) await session.save();                               // 当前画先落盘（openItem 同款）
     // 加密 file 家的快照=容器（0828 扩域：明文永不落 IDB）→ 恢复先解锁（busy 外交互；取消=放回）。
-    let recBytes = bytes;
+    let recBytes = bytes, sealedWith: string | null = null;
     if (await appEncryption.isEncryptedBlob(bytes)) {
       const got = await unlockImportedContainer(bytes);
       if (!got) { void putBack(); setStatus(t("mi.importCancelledNeedPw"), true); return; }
-      recBytes = got.plain;
+      recBytes = got.plain; sealedWith = got.pw;
     }
     const base = stripSessionExt(m.name) || t("nd.untitled");
     if (!hasGallery()) {
@@ -65,7 +66,8 @@ async function _recover(m: CrashRecordMeta): Promise<void> {
       //   用户经保存按钮 settle 成文件。落进看不见的图库 = 数据蟑螂旅馆，不做。
       const loaded = await withBusy(t("cb.recoveringBusy", { name: base }), () => decodeOraToPainting(recBytes));
       if (session.refuseIfTooNew(loaded)) { void putBack(); return; }   // 更新 major 写的快照：拒开、快照放回（通知条已说）
-      session.adoptAsTransient(loaded, base);
+      if (sealedWith != null) setPassword(sealedWith);   // 加密着的快照恢复出来仍是加密的画：再拍快照、存成文件都是容器
+      session.adoptAsTransient(loaded, base, { dirty: true, encrypted: sealedWith != null });
       setStatus(t("cb.recoveredTransient", { name: base }), true);
       return;
     }

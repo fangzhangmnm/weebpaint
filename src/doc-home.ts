@@ -18,7 +18,7 @@ import type { LocalFileHandle } from "./local-file-session.ts";
 export type DocHome =
   | { kind: "gallery"; galleryId: string; path: string }   // 户口 =（gallery-id, 相对path）；path=库裸名（自带夹前缀，0607 身份判决原样）
   | { kind: "file"; handle: LocalFileHandle; fileName: string; lastSeenMtime: number }   // 文件家；mtime 对表基准
-  | { kind: "transient" };                                  // 无家（Editor Only / 安家仪式前）；行李牌归 P2 CrashStore
+  | { kind: "transient"; name?: string };                   // 无家（Editor Only / 安家仪式前）；行李牌归 P2 CrashStore。name = 这幅画带来的名字（没有图库时打开的文件 / 图片、崩溃恢复）；空白画布没有
 
 /** P3 registry 铸 opaque id 之前的唯一 gallery（单 store 实例现状）。registry 落地后由它供值，此常量退役。 */
 export const SOLE_GALLERY_ID = "default";
@@ -99,13 +99,13 @@ export function saveRoute(home: Readonly<DocHome> | null, opts: { implicit?: boo
 }
 
 /** 导出/标题/建议名的展示基名（不是身份！只是给人看的字符串）。
- *  file 家 = 文件 stem（去扩展名）；gallery 家 = 库裸名（自带夹前缀）；transient/无家 = fallback。 */
+ *  file 家 = 文件 stem（去扩展名）；gallery 家 = 库裸名（自带夹前缀）；transient = 它带来的名字，没带来 = fallback；无家 = fallback。 */
 export function homeDisplayName(home: Readonly<DocHome> | null, fallback: string): string {
   if (!home) return fallback;
   switch (home.kind) {
     case "gallery": return home.path || fallback;
     case "file": return home.fileName.replace(/\.[^.]+$/, "") || fallback;
-    case "transient": return fallback;
+    case "transient": return home.name || fallback;
     default: return assertNever(home);
   }
 }

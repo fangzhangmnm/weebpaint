@@ -109,6 +109,7 @@ describe("doc-home · 展示基名（不是身份）", () => {
     eq(homeDisplayName(FIL, "export"), "夏音");
     eq(homeDisplayName(GAL, "export"), "练习/夏音");
     eq(homeDisplayName(TRA, "export"), "export");
+    eq(homeDisplayName({ kind: "transient", name: "夏音" }, "export"), "夏音", "没有图库时打开的文件：导出名跟着它带来的名字（#117）");
     eq(homeDisplayName(null, "export"), "export");
     eq(homeDisplayName({ kind: "file", handle: fakeHandle, fileName: ".ora", lastSeenMtime: 0 }, "export"), "export", "stem 空兜 fallback，文件名别变空串");
   });

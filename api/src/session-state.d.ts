@@ -5,10 +5,13 @@ import { type RingEntryMeta } from "./checkpoint-policy.ts";
 import type { AppContext } from "./app-context.ts";
 type LoadedDoc = DecodedPainting;
 declare function beginTransientBlank(): void;
-/** 崩溃快照恢复为 transient（云关语境专用——云开走 adoptAsNew 进图库）：装入字节但**不安家**
- *  （云关的图库不可见，落进去=数据蟑螂旅馆），恢复出的 doc 立即标脏 + 重新挂 T-crash 保护，
- *  用户经 settle 存成文件。es 不绑（残影墙同 openLocalFile：_esMuted 立墙防跨写）。 */
-declare function adoptAsTransient(loaded: LoadedDoc, displayName: string): void;
+/** 没有图库时装入一张外面来的画（打开 .ora / 崩溃快照恢复；有图库走 adoptAsNew）：装入字节但**不安家**
+ *  ——没有图库就没有地方可以自动存，登记成图库家 = 自动保存去找不存在的库（总账 #117）。用户经 settle 存成文件。
+ *  es 不绑（残影墙同 openLocalFile：_esMuted 立墙防跨写）。 */
+declare function adoptAsTransient(loaded: LoadedDoc, name: string, o: {
+    dirty: boolean;
+    encrypted: boolean;
+}): void;
 /** 打开本地 .ora：明文 + 有 WeebPaint 痕迹 → 原位打开（返回 null）；
  *  加密容器 / 外来 ora → 不原位，把 File 还给调用方走导入路径（返回 File）。 */
 declare function openLocalFile(handle: LocalFileHandle): Promise<File | null>;
@@ -72,10 +75,16 @@ declare function newDoc({ name, w, h, layer0Name, layer0Pixels }: {
     layer0Pixels?: Uint8ClampedArray;
 }): Promise<boolean>;
 /** 无库「新建」（#22 打扫屋子 2026-08-28）：transient 家新画布（选定尺寸；不上户口不落盘——
- *  doodle consent transient 拍板；T-crash 盲快照 + 三键挽留照常护；es 在无库本就 inert 不换绑）。 */
-declare function newTransientDoc({ w, h }: {
+ *  doodle consent transient 拍板；T-crash 盲快照 + 三键挽留照常护；es 在无库本就 inert 不换绑）。
+ *  from = 从图片 / 剪贴板新建（像素同 newDoc 的 layer0Pixels）：内容还没有一份存着的 .ora → 一来就算有改动要存。 */
+declare function newTransientDoc({ w, h, from }: {
     w: number;
     h: number;
+    from?: {
+        name: string;
+        layerName: string;
+        pixels: Uint8ClampedArray;
+    };
 }): Promise<boolean>;
 declare function openItem(item: {
     name: string;

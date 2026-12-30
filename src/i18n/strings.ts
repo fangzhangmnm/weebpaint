@@ -1450,6 +1450,7 @@ export const S = {
   "mi.importedTransform": { zh: "已导入：{name}（拖角变换 → 应用 / 取消）", en: "Imported: {name} (drag corners to transform → apply / cancel)", ja: "インポート済み：{name}（角をドラッグで変形 → 適用 / キャンセル）", tok: "kama jo li pini: {name} (o luka e selo la ante → o pini / o weka)" }, 
   "mi.importedAsLayer": { zh: "已导入为新图层：{name}", en: "Imported as new layer: {name}", ja: "新規レイヤーとしてインポート：{name}", tok: "kama jo tawa lipu sin li pini: {name}" }, 
   "mi.importCancelledNeedPw": { zh: "已取消导入（需要密码）", en: "Import cancelled (password required)", ja: "インポートをキャンセルしました（パスワードが必要）", tok: "kama jo li weka (nimi len li wile)" }, 
+  "mi.openedNoGallery": { zh: "已打开：{name}（没有连接图库，改动不会自动保存——点保存按钮存成文件）", en: "Opened: {name} (no gallery connected, so changes aren't saved automatically — click save to store it as a file)", ja: "開きました：{name}（ギャラリー未接続のため、変更は自動保存されません。保存ボタンでファイルに保存してください）", tok: "sitelen {name} li open. tomo sitelen li lon ala la ilo li awen ala e ante. o awen e ona lon lipu." },
   "mi.imported": { zh: "已导入：{name}", en: "Imported: {name}", ja: "インポート済み：{name}", tok: "kama jo li pini: {name}" },
   "mi.importingBusy": { zh: "正在导入 {name}…", en: "Importing {name}…", ja: "{name} をインポート中…", tok: "mi kama jo e {name}…" }, 
   "mi.unsupportedFileType": { zh: "不支持的文件类型：{type}", en: "Unsupported file type: {type}", ja: "対応していないファイル形式：{type}", tok: "mi sona ala e nasin lipu ni: {type}" }, 

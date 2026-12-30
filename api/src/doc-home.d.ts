@@ -12,6 +12,7 @@ export type DocHome = {
     lastSeenMtime: number;
 } | {
     kind: "transient";
+    name?: string;
 };
 /** P3 registry 铸 opaque id 之前的唯一 gallery（单 store 实例现状）。registry 落地后由它供值，此常量退役。 */
 export declare const SOLE_GALLERY_ID = "default";
@@ -43,5 +44,5 @@ export declare function saveRoute(home: Readonly<DocHome> | null, opts?: {
     implicit?: boolean;
 }): SaveRoute;
 /** 导出/标题/建议名的展示基名（不是身份！只是给人看的字符串）。
- *  file 家 = 文件 stem（去扩展名）；gallery 家 = 库裸名（自带夹前缀）；transient/无家 = fallback。 */
+ *  file 家 = 文件 stem（去扩展名）；gallery 家 = 库裸名（自带夹前缀）；transient = 它带来的名字，没带来 = fallback；无家 = fallback。 */
 export declare function homeDisplayName(home: Readonly<DocHome> | null, fallback: string): string;

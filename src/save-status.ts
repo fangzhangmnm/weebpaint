@@ -77,11 +77,12 @@ export function updateSaveStatus() {
     }
     case "transient": {
       // P2 transient（云关新画布，未安家）：脏 = 蓝盘（点击=settle 安家仪式）；净 = 空白新画布，
-      //   与「未打开作品」同灰态（没内容可保存）。
-      els.topSaveBtn.dataset.state = session.dirty ? "dirty" : "none";
+      //   与「未打开作品」同灰态（没内容可保存）。没有图库时打开的 .ora 还没改（带着名字、不脏）= 灰盘，点了照样能存一份（#117）。
+      const has = session.dirty || !!home.name;
+      els.topSaveBtn.dataset.state = session.dirty ? "dirty" : has ? "local-only" : "none";
       els.topSaveBtn.style.opacity = ""; els.topSaveBtn.style.color = "";
       els.topSaveBtn.innerHTML = ICON_DISK;
-      els.topSaveBtn.title = tLatin(session.dirty ? "save.transientDirty" : "save.none");
+      els.topSaveBtn.title = tLatin(has ? "save.transientDirty" : "save.none");
       return;
     }
     case "gallery": break;   // 落到下方云徽章矩阵

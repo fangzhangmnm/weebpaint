@@ -23,7 +23,8 @@ import { decodeOraToPainting } from "./backend/ora.ts";
 import { appEncryption } from "./encryption.ts";
 import { stripSessionExt } from "./config.ts";
 import { unlockImportedContainer } from "./enc-thumbs.ts";
-import { onPasswordVerified } from "./crypto-state.ts";
+import { onPasswordVerified, setPassword } from "./crypto-state.ts";
+import { galleryBackend } from "./app-store.ts";
 import { setTool, updateLassoToolbar } from "./toolbar.ts";
 import { openChoiceSheet } from "./sheets.ts";
 import { addReferenceImage } from "./side-windows.ts";
@@ -65,6 +66,8 @@ export function _openImagePicker() {
 // 「导入照片」语义：用照片新建一个 doc（doc 尺寸 = 照片尺寸，cap 8192），
 // 单层就是这张照片。和"导入图片 / .ora"（叠新图层到当前 doc）不同。
 export async function importImageAsNewDoc(file: File, opts?: { nameOverride?: string }) {
+  // 没有图库（总账 #117）：没有名字可占、没有地方自动存 → 开成没有家的画，由人存成文件（同「新建作品」的无库分支）。
+  const noGallery = galleryBackend().kind === "none";
   // busy 普查（v0.10.3）：解码/重采样是秒级重活，包 busy；下面 session.newDoc 的交互门（无地脏
   //   确认 sheet）必须在 busy 外（sheets 守卫会 throw），其非交互落盘段由 newDoc 自己包 busy。
   const prep = await withBusy(t("mi.importingBusy", { name: file.name }), async () => {
@@ -74,7 +77,7 @@ export async function importImageAsNewDoc(file: File, opts?: { nameOverride?: st
     const stem = file.name.replace(/\.[^.]+$/, "") || t("mi.defaultImportName");
     // nameOverride（图库孪生语义，v0.9.34）：调用方已定好带夹路径的目标裸名（如 "夹A/foo"）——
     //   仍过 uniqueNameFor（归一化 + 撞名后缀双保险；孪生调用方已查过不存在，命中后缀 = 并发乌龙照样安全）。
-    const name = await uniqueNameFor(opts?.nameOverride ?? stem);
+    const name = noGallery ? stem : await uniqueNameFor(opts?.nameOverride ?? stem);
     // v0.6.46 字节管线：解码边界读出一次 → 面积平均缩小（缩小正解）/双三次放大。
     // v0.9.33：像素先算好、经 newDoc 的 layer0Pixels 走 wp2.load 正门（令牌+suspend，不入 undo）——
     //   旧 fillLayer0 回调在 load 后裸写 = C7 硬化后的违章（LayerTiles tokenless throw，云盘导入首暴）。
@@ -88,7 +91,10 @@ export async function importImageAsNewDoc(file: File, opts?: { nameOverride?: st
   // 照片导入因此与空白新建完全对齐（清 selection/参考窗 + color 归黑 + 加密归明文 + 关图库）
   // ——human 定：之前不重置这些反而是小 bug。
   // 返回值必须看（QA 2）：无地脏离开确认被取消 → 什么都没建，别谎报「已新建」。
-  if (!(await session.newDoc({ name, w, h, layer0Name: file.name.replace(/\.[^.]+$/, "") || t("mi.defaultImageName"), layer0Pixels: out }))) return;
+  const layerName = file.name.replace(/\.[^.]+$/, "") || t("mi.defaultImageName");
+  const made = noGallery ? await session.newTransientDoc({ w, h, from: { name, layerName, pixels: out } })
+    : await session.newDoc({ name, w, h, layer0Name: layerName, layer0Pixels: out });
+  if (!made) return;
   setStatus(t("mi.newFromPhoto", { name, w, h }));
 }
 
@@ -257,7 +263,7 @@ export function sniffFileKind(f: File): "ora" | "ora-zip" | "image" | "other" {
 
 /** .ora 开成 doc 的**唯一进口**：菜单 picker / 拖拽 / 双击唤起 launchQueue / file-input 降级 全走这。
  *  原位优先：有句柄 → session.openLocalFile（明文+有 WeebPaint 痕迹才真原位=file 家）；
- *  交还的（无句柄 / 加密容器 / 外来 ora）落导入为新身份（gallery 家）。 */
+ *  交还的（无句柄 / 加密容器 / 外来 ora）落导入：有图库 = 新身份（gallery 家），没有图库 = 没有家的画（transient）。 */
 export async function intakeOraDoc(src: { handle?: LocalFileHandle | null; file?: File | null }): Promise<void> {
   const fallback = src.handle ? await session.openLocalFile(src.handle) : src.file ?? null;
   if (fallback) await importOraFileAsNew(fallback);
@@ -273,26 +279,34 @@ async function importOraFileAsNew(file: File) {
   //   刚 commit 的填色会随 adoptAsNew（clearHistory+load 换内容）直接蒸发——sheet 就成了谎报；
   //   顺带堵上「.ora 导入丢当前画未 autosave 编辑」的同源旧洞。
   if (session.dirty) await session.save();
-  const nm = stripSessionExt(file.name) || t("nd.untitled");
+  const nm = stripSessionExt(file.name.replace(/\.zip$/i, "")) || t("nd.untitled");   // 加密容器叫 X.ora.zip → 两层都去掉
   // 外来文件可能是加密容器（可能用与图库不同的密码）→ busy 外解锁 + 显式密码解，
-  //   再按落库 name 记忆（onPasswordVerified：全局空→上位 / 否则 per-name 覆盖）。
+  //   装入时再记口令（见下）。
   let plain: Blob = file;
+  let sealedWith: string | null = null;   // 来的时候是加密容器 → 它的口令
   if (await appEncryption.isEncryptedBlob(file)) {   // 便宜嗅探（不解密）→ 分流。无库也活着（0.1.0 立户闭环：分叉床垫拆除）
     // 解锁循环一次尝试 = 一次解密，成功那次的明文直接拿来用（旧版要全量解两遍）。
     const got = await unlockImportedContainer(file);
     if (!got) { setStatus(t("mi.importCancelledNeedPw"), true); return; }
     plain = got.plain;
-    onPasswordVerified(nm, got.pw);
+    sealedWith = got.pw;
   }
   // busy 普查（v0.10.3）：解码大 ora + adopt（wp2.load 灌入）是重活；上面的解锁循环（交互）已在 busy 外。
-  let refused = false;
+  let refused = false, noGallery = false;
   await withBusy(t("mi.importingBusy", { name: nm }), async () => {
     const loaded = await decodeOraToPainting(plain);
     if (session.refuseIfTooNew(loaded)) { refused = true; return; }   // 更新 major 的画：导入同样会读错 → 拒（通知条已说）
-    session.adoptAsNew(loaded, nm);
+    noGallery = galleryBackend().kind === "none";   // 装入那一刻再问（开机挂图库可能刚好在上面解码时完成）
+    if (noGallery) {   // 总账 #117：没有图库 = 没有地方自动存，开成没有家的画，由人存成文件
+      if (sealedWith != null) setPassword(sealedWith);   // 会话口令：之后存成文件 / 下载仍封成容器（同 openLocalFile 的加密原位打开）
+      session.adoptAsTransient(loaded, nm, { dirty: false, encrypted: sealedWith != null });
+    } else {
+      if (sealedWith != null) onPasswordVerified(nm, sealedWith);   // 按落库 name 记忆（全局空→上位 / 否则 per-name 覆盖）
+      session.adoptAsNew(loaded, nm);
+    }
   });
   if (refused) return;
-  setStatus(t("mi.imported", { name: nm }));
+  setStatus(t(noGallery ? "mi.openedNoGallery" : "mi.imported", { name: nm }), noGallery);
   setGalleryOpen(false);
 }
 

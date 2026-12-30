@@ -7776,6 +7776,12 @@ export declare const S: {
         readonly ja: "インポートをキャンセルしました（パスワードが必要）";
         readonly tok: "kama jo li weka (nimi len li wile)";
     };
+    readonly "mi.openedNoGallery": {
+        readonly zh: "已打开：{name}（没有连接图库，改动不会自动保存——点保存按钮存成文件）";
+        readonly en: "Opened: {name} (no gallery connected, so changes aren't saved automatically — click save to store it as a file)";
+        readonly ja: "開きました：{name}（ギャラリー未接続のため、変更は自動保存されません。保存ボタンでファイルに保存してください）";
+        readonly tok: "sitelen {name} li open. tomo sitelen li lon ala la ilo li awen ala e ante. o awen e ona lon lipu.";
+    };
     readonly "mi.imported": {
         readonly zh: "已导入：{name}";
         readonly en: "Imported: {name}";
